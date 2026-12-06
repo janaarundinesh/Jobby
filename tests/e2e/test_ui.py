@@ -953,7 +953,8 @@ def test_applied_list_selects_all_and_bulk_deletes(page):
     assert labels[1].startswith("To apply")
     assert labels[2].startswith("Applied")
     assert labels[3] == "LaTeX Editor"
-    assert labels[4].startswith("Trash")
+    assert labels[4].startswith("Agents")
+    assert labels[5].startswith("Trash")
 
     page.click('[data-tab="applied"]')
     page.wait_for_selector("#applied-table-body tr")
@@ -2137,3 +2138,40 @@ def test_reduce_transparency_swaps_the_glass_for_solid_panes(page):
     # The choice holds over a reload, and is in place before the page draws.
     page.reload()
     assert page.evaluate("document.documentElement.dataset.glass") == "solid"
+
+
+def test_agents_tab_saves_the_facts_bank_and_takes_a_decision(page):
+    job = api_post(page, "/api/applications", {"company": "Fraunhofer", "role": "HPC Engineer", "phase": "to_apply"})
+    assert job["status"] == 201
+    queued = api_post(page, "/api/crew/queue", {
+        "kind": "job", "application_id": job["body"]["id"], "title": "Fraunhofer: 82% fit", "agent": "fit-checker",
+    })
+    assert queued["status"] == 201
+    enter_profile(page)
+
+    page.click('[data-tab="agents"]')
+    page.wait_for_selector("#panel-agents:not([hidden])")
+    assert page.locator("#workspace").is_hidden()
+    page.wait_for_selector("#crew-queue [data-id]")
+    assert "82% fit" in page.locator("#crew-queue").inner_text()
+    assert page.locator("#count-agents").inner_text() == "1"
+
+    page.fill("#crew-facts", "- MSc thesis: MPI solver scaled to 512 cores")
+    page.fill("#crew-roles", "HPC Engineer, Junior C++ Developer")
+    page.select_option("#crew-german", "A2")
+    page.uncheck('input[name="crew-mode"][value="onsite"]')
+    page.click("#crew-save")
+    page.wait_for_function("() => document.querySelector('#crew-saved').textContent.startsWith('Saved ')")
+
+    saved = page.evaluate("""async () => {
+        const session = await (await fetch('/api/session')).json();
+        return (await fetch('/api/candidate', { headers: { 'X-Api-Token': session.token } })).json();
+    }""")
+    assert saved["facts"].startswith("- MSc thesis")
+    assert saved["conditions"]["roles"] == ["HPC Engineer", "Junior C++ Developer"]
+    assert saved["conditions"]["german_level"] == "A2"
+    assert saved["conditions"]["work_modes"] == ["remote", "hybrid"]
+
+    page.click('#crew-queue [data-crew-decide="approved"]')
+    page.wait_for_selector("#crew-queue .crew-empty")
+    assert page.locator("#count-agents").is_hidden()

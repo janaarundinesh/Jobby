@@ -7,6 +7,7 @@ import { closeModal, confirmEmptyTrash, confirmPurge, confirmTrash, extractFromL
 import { closeDrawer, closePreview, openDrawer, openPreview } from "./drawer.js";
 import { exportCSV, exportJSON, handleImportFile } from "./io.js";
 import { bindResumeEvents, openResumeForJob } from "./resume.js";
+import { bindCrewEvents } from "./crew.js";
 import { closeNewProfile, closeProfiles, closeSettings, closeUnlock, createNewProfile, deleteCurrentProfile, downloadBackup, enterProfile, hideWelcome, installEngine, lockProfile, logoutProfile, openNewProfile, openProfiles, openSettings, refreshEngineStatus, removePin, savePin, saveSettings, selectProfile, showSettingsView, showWelcome, submitUnlock, toggleGlass } from "./profiles.js";
 import { clearFilters, render, renderViewSwitch, renderWorkspace, setTab, syncFilterOptions } from "./workspace.js";
 import { installFocusManagement } from "./a11y.js";
@@ -17,6 +18,7 @@ import { startServerWatch } from "./status.js";
 
 export function bindEvents() {
   bindResumeEvents();
+  bindCrewEvents();
 
   // A tablist answers the arrow keys as well as the mouse.
   const tabs = $$(".tab");
@@ -235,7 +237,7 @@ export function bindEvents() {
     if (isTyping) return;
     if (event.key === "/") {
       event.preventDefault();
-      if (state.tab === "overview" || state.tab === "trash") setTab("applied");
+      if (["overview", "trash", "agents"].includes(state.tab)) setTab("applied");
       $("#search").focus();
     } else if (event.key === "n" || event.key === "N") {
       if (event.metaKey || event.ctrlKey || state.tab === "resume") return;

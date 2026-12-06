@@ -190,3 +190,21 @@ call("PATCH", "/applications/%d" % job_id, {"phase": "applied"})  # applied_on d
 
 Only do this once the application has really been sent: it starts the job's
 place in the pipeline, the goals and the streak.
+
+## The Agents tab: facts, runs and approvals
+
+The **Agents** tab shows what agents did and what waits for you. Agents use
+these endpoints (all under `/api/v1/`, with the same headers as above):
+
+| Request | What it does |
+| --- | --- |
+| `GET /candidate` | The facts bank (`facts`), the master resume (`resume`), your `conditions` (roles, locations, work_modes, min_salary, german_level, english_level, visa, exclude_keywords, exclude_companies, notes) and the AI `engine` settings (provider, model, daily_calls). |
+| `GET /crew` | The Agents tab in one call: engine status, `calls_today`, `calls_left`, recent runs and the pending queue. An agent checks `calls_left` before it asks the AI anything. |
+| `POST /crew/runs` | Start a run: `{"summary": "Looking for jobs"}`. The agent's name comes from `X-Jobby-Agent`. |
+| `PATCH /crew/runs/<id>` | Add to it: `{"log": "a line", "ai_calls": 1}`, and finish it with `{"status": "done" \| "failed", "summary": "3 new jobs"}`. |
+| `POST /crew/queue` | Ask you to decide: `{"kind": "job" \| "draft" \| "note", "title": "…", "detail": "…", "application_id": 12}`. One pending question per job and kind: posting again updates it. |
+| `GET /crew/queue?state=approved` | What you approved (or `pending`, `rejected`, `all`), so the next agent can pick it up. |
+
+`jobby/llm.py` is how an agent asks Claude: `ask(prompt, system, model)` and
+`ask_json(...)` call the `claude` command that is signed in on this computer,
+with every tool turned off, so the work counts against your Claude plan.

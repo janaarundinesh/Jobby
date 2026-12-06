@@ -5,6 +5,7 @@ import { $, $$, ICON, MODE_LABEL, STATUSES, STATUS_LABEL, TABS, daysSince, deadl
 import { appsIn, renderProfileChrome, updateBulkBar, visibleApps } from "./data.js";
 import { renderOverview } from "./overview.js";
 import { renderResumePanel } from "./resume.js";
+import { renderCrewPanel } from "./crew.js";
 
 
 export function render() {
@@ -14,6 +15,7 @@ export function render() {
   renderOverview();
   renderWorkspace();
   renderResumePanel();
+  renderCrewPanel();
   syncFilterOptions();
   syncDatalists();
   $("#last-updated").textContent = new Date().toLocaleDateString(undefined, {
@@ -55,7 +57,7 @@ export function renderTabs() {
     button.setAttribute("aria-selected", active ? "true" : "false");
   });
   $("#panel-overview").hidden = state.tab !== "overview";
-  $("#workspace").hidden = state.tab === "overview" || state.tab === "resume";
+  $("#workspace").hidden = ["overview", "resume", "agents"].includes(state.tab);
   $("#panel-resume").hidden = state.tab !== "resume";
   // The job-specific header actions make no sense on the resume tab.
   document.body.classList.toggle("tab-resume", state.tab === "resume");
@@ -63,7 +65,7 @@ export function renderTabs() {
 
 
 export function renderWorkspace() {
-  if (state.tab === "overview" || state.tab === "resume") return;
+  if (["overview", "resume", "agents"].includes(state.tab)) return;
   const isToApply = state.tab === "to_apply";
   const isTrash = state.tab === "trash";
   const isApplied = state.tab === "applied";

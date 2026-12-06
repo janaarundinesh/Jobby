@@ -146,6 +146,9 @@
       Applied <span class="tab-count" id="count-applied">0</span>
     </button>
     <button class="tab" data-tab="resume" role="tab" aria-selected="false">LaTeX Editor</button>
+    <button class="tab" data-tab="agents" role="tab" aria-selected="false">
+      Agents <span class="tab-count" id="count-agents" hidden>0</span>
+    </button>
     <button class="tab" data-tab="trash" role="tab" aria-selected="false">
       Trash <span class="tab-count" id="count-trash">0</span>
     </button>
@@ -427,6 +430,140 @@
         </div>
       </div>
     </div>
+  </section>
+
+  <!-- ============ Agents tab ============ -->
+  <section class="panel-view" id="panel-agents" role="tabpanel" aria-label="Agents" hidden>
+    <div class="section-head">
+      <div>
+        <h1>Agents</h1>
+        <p class="section-sub">Helpers that find jobs, check the fit and draft your documents. Nothing is sent without your approval.</p>
+      </div>
+      <button type="button" class="btn btn-ghost" id="crew-refresh">Refresh</button>
+    </div>
+
+    <div class="panel-grid crew-grid">
+      <section class="panel" aria-labelledby="crew-queue-title">
+        <header class="panel-head">
+          <h2 id="crew-queue-title">Waiting for you</h2>
+          <span class="panel-hint">Approve or reject what the agents propose</span>
+        </header>
+        <ul class="crew-list" id="crew-queue"></ul>
+      </section>
+
+      <section class="panel" aria-labelledby="crew-engine-title">
+        <header class="panel-head">
+          <h2 id="crew-engine-title">AI engine</h2>
+          <span class="panel-hint" id="crew-calls"></span>
+        </header>
+        <p class="crew-engine-status" id="crew-engine-status" role="status"></p>
+        <div class="field-row crew-engine-fields">
+          <label class="field">
+            <span>Engine</span>
+            <select id="crew-provider">
+              <option value="claude-cli">Claude (your Claude plan, via Claude Code)</option>
+              <option value="off">Off (rule checks only)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Model</span>
+            <select id="crew-model">
+              <option value="sonnet">Sonnet: balanced</option>
+              <option value="opus">Opus: best writing, uses more of your limit</option>
+              <option value="haiku">Haiku: quickest, lightest on limits</option>
+            </select>
+          </label>
+        </div>
+        <label class="field">
+          <span>AI calls per day <span class="field-hint">Agents stop for the day at this number, to leave room in your plan for you.</span></span>
+          <input type="number" id="crew-daily" min="0" max="1000" step="1" />
+        </label>
+      </section>
+    </div>
+
+    <section class="panel" aria-labelledby="crew-facts-title">
+      <header class="panel-head">
+        <h2 id="crew-facts-title">Facts bank</h2>
+        <span class="panel-hint">The only source the writer may use, and what the reviewer checks every claim against</span>
+      </header>
+      <form id="crew-facts-form" class="crew-facts">
+        <label class="field">
+          <span>Your experience, as facts <span class="field-hint">One per line: role, employer, dates, and what you did with real numbers. Only write what you can back up in an interview.</span></span>
+          <textarea id="crew-facts" rows="10" maxlength="50000" placeholder="- QA Engineer, Acme GmbH, 03/2022 – now&#10;- Automated 600 regression tests in Playwright, cutting release checks from 2 days to 3 hours&#10;- Skills: Python, Playwright, Jenkins, SQL&#10;- Languages: English C1, German B1"></textarea>
+        </label>
+        <label class="field">
+          <span>Master resume <span class="field-hint">Paste your full resume, as text or LaTeX. Tailored versions start from it.</span></span>
+          <textarea id="crew-resume" rows="8" maxlength="100000" spellcheck="false"></textarea>
+        </label>
+
+        <h3 class="crew-subhead">Your conditions</h3>
+        <p class="mode-hint">The fit checker drops jobs that break these before it spends any AI on them.</p>
+        <div class="field-row">
+          <label class="field">
+            <span>Roles you want <span class="field-hint">Comma separated</span></span>
+            <input id="crew-roles" placeholder="QA Engineer, Test Automation Engineer" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span>Places <span class="field-hint">Cities, or Remote</span></span>
+            <input id="crew-locations" placeholder="Berlin, Hamburg, Remote" autocomplete="off" />
+          </label>
+        </div>
+        <fieldset class="field crew-modes">
+          <span>Work modes you accept</span>
+          <div class="crew-checks">
+            <label><input type="checkbox" name="crew-mode" value="remote" /> Remote</label>
+            <label><input type="checkbox" name="crew-mode" value="hybrid" /> Hybrid</label>
+            <label><input type="checkbox" name="crew-mode" value="onsite" /> On-site</label>
+          </div>
+        </fieldset>
+        <div class="field-row">
+          <label class="field">
+            <span>Lowest salary <span class="field-hint">Euros a year, gross. Leave empty for none.</span></span>
+            <input id="crew-salary" inputmode="numeric" placeholder="55000" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span>Work permit</span>
+            <input id="crew-visa" maxlength="200" placeholder="EU citizen / Blue Card needed / …" autocomplete="off" />
+          </label>
+        </div>
+        <div class="field-row">
+          <label class="field">
+            <span>German level</span>
+            <select id="crew-german" class="crew-level"></select>
+          </label>
+          <label class="field">
+            <span>English level</span>
+            <select id="crew-english" class="crew-level"></select>
+          </label>
+        </div>
+        <div class="field-row">
+          <label class="field">
+            <span>Skip jobs mentioning <span class="field-hint">Comma separated</span></span>
+            <input id="crew-exclude" placeholder="Werkstudent, Praktikum, Senior" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span>Skip companies</span>
+            <input id="crew-exclude-companies" placeholder="Your current employer" autocomplete="off" />
+          </label>
+        </div>
+        <label class="field">
+          <span>Anything else the agents should know</span>
+          <textarea id="crew-notes" rows="3" maxlength="2000" placeholder="Prefer product companies over agencies; open to relocating within Germany."></textarea>
+        </label>
+        <div class="crew-actions">
+          <span class="panel-hint" id="crew-saved"></span>
+          <button type="submit" class="btn btn-primary" id="crew-save">Save facts and conditions</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="panel" aria-labelledby="crew-runs-title">
+      <header class="panel-head">
+        <h2 id="crew-runs-title">Recent runs</h2>
+        <span class="panel-hint">What each agent did</span>
+      </header>
+      <ul class="crew-list" id="crew-runs"></ul>
+    </section>
   </section>
 </main>
 

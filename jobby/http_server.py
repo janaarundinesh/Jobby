@@ -18,6 +18,7 @@ import time
 from jobby.agents import agent_key_matches, changed_fields, clean_agent_name, ensure_agent_key, list_activity, log_activity
 from jobby.applications import clean_create, clean_patch, create_application, duplicate_jobs, get_application, get_settings, import_applications, list_applications, purge_application, purge_trash, restore_application, save_settings, soft_delete_application, update_application
 from jobby.auth import create_profile, default_profile_id, delete_profile, get_profile, list_profiles, revoke_tokens, set_profile_pin, token_is_valid, unlock_profile, update_profile
+from jobby.crew import add_queue_item, crew_overview, decide_queue_item, get_candidate, list_queue, list_runs, save_candidate, start_run, update_run
 from jobby.config import API_TOKEN, ApiError, CONTENT_TYPES, DEFAULT_DB, LOOPBACK_HOSTS, MAX_BODY, PUBLIC_DIR, content_security_policy, host_name
 from jobby.db import backup_database, build_backup_archive, connect, init_db, list_backups, restore_backup, sent_counts
 from jobby.documents import attach_saved_file, delete_document, delete_resume_file, documents_by_job, find_document, find_resume_file, list_saved_files, preview_format, save_document, save_resume_file
@@ -376,6 +377,64 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(delete_profile(self.db_path, profile_id))
         raise ApiError(405, "Method not allowed")
 
+    def crew(self, parts, profile_id):
+        """The Agents tab: overview, runs, and the approval queue."""
+        def item_id(text):
+            try:
+                return int(text)
+            except ValueError:
+                raise ApiError(404, "Unknown endpoint")
+
+        def agent_name(payload):
+            if self.agent:
+                return self.agent
+            raw = payload.get("agent") if isinstance(payload, dict) else None
+            return clean_agent_name(raw)
+
+        if not parts:
+            if self.command != "GET":
+                raise ApiError(405, "Method not allowed")
+            return self.send_json(crew_overview(self.db_path, profile_id))
+        if parts[0] == "runs":
+            if len(parts) == 1:
+                if self.command == "GET":
+                    return self.send_json(list_runs(self.db_path, profile_id))
+                if self.command == "POST":
+                    payload = self.read_json()
+                    summary = payload.get("summary", "") if isinstance(payload, dict) else ""
+                    if not isinstance(summary, str):
+                        raise ApiError(400, "summary must be text")
+                    return self.send_json(
+                        start_run(self.db_path, profile_id, agent_name(payload), summary), 201
+                    )
+                raise ApiError(405, "Method not allowed")
+            if len(parts) == 2:
+                if self.command not in ("PATCH", "PUT"):
+                    raise ApiError(405, "Method not allowed")
+                return self.send_json(
+                    update_run(self.db_path, profile_id, item_id(parts[1]), self.read_json())
+                )
+        if parts[0] == "queue":
+            if len(parts) == 1:
+                if self.command == "GET":
+                    state = (self.query.get("state") or ["pending"])[0]
+                    if state not in ("pending", "approved", "rejected", "all"):
+                        raise ApiError(400, "Unknown state")
+                    return self.send_json(list_queue(self.db_path, profile_id, state))
+                if self.command == "POST":
+                    payload = self.read_json()
+                    return self.send_json(
+                        add_queue_item(self.db_path, profile_id, agent_name(payload), payload), 201
+                    )
+                raise ApiError(405, "Method not allowed")
+            if len(parts) == 2:
+                if self.command not in ("PATCH", "PUT"):
+                    raise ApiError(405, "Method not allowed")
+                return self.send_json(
+                    decide_queue_item(self.db_path, profile_id, item_id(parts[1]), self.read_json())
+                )
+        raise ApiError(404, "Unknown endpoint")
+
     def api(self, parts):
         try:
             if not parts:
@@ -581,6 +640,19 @@ class Handler(BaseHTTPRequestHandler):
                         raise ApiError(405, "Method not allowed")
                     return self.send_json(start_engine_install())
                 raise ApiError(404, "Unknown endpoint")
+
+            if parts[0] == "candidate":
+                # The facts bank, master resume, conditions and AI settings.
+                if len(parts) != 1:
+                    raise ApiError(404, "Unknown endpoint")
+                if self.command == "GET":
+                    return self.send_json(get_candidate(self.db_path, profile_id))
+                if self.command in ("PATCH", "PUT"):
+                    return self.send_json(save_candidate(self.db_path, profile_id, self.read_json()))
+                raise ApiError(405, "Method not allowed")
+
+            if parts[0] == "crew":
+                return self.crew(parts[1:], profile_id)
 
             if parts[0] == "sent":
                 # Applications sent, per day. Kept apart from the job rows so that

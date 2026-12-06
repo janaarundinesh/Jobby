@@ -27,6 +27,7 @@ const SHELL = [
   "/js/a11y.js",
   "/js/reminders.js",
   "/js/resume.js",
+  "/js/crew.js",
   "/js/pwa.js",
   "/js/status.js",
 ];

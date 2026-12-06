@@ -395,6 +395,8 @@ def delete_profile(db_path, profile_id):
         conn.execute("DELETE FROM resumes WHERE profile_id = ?", (profile_id,))
         conn.execute("DELETE FROM applications WHERE profile_id = ?", (profile_id,))
         conn.execute("DELETE FROM sent_log WHERE profile_id = ?", (profile_id,))
+        for table in ("candidate", "agent_runs", "agent_queue"):
+            conn.execute("DELETE FROM %s WHERE profile_id = ?" % table, (profile_id,))
         conn.execute("DELETE FROM settings WHERE profile_id = ?", (profile_id,))
         conn.execute("DELETE FROM profiles WHERE id = ?", (profile_id,))
         conn.commit()

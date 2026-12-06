@@ -11,7 +11,48 @@ import zipfile
 from jobby.config import BACKUP_KEEP, DEFAULT_PROFILE_NAME, ROOT, ApiError, now_iso, today_iso
 
 
-SCHEMA = """
+AGENT_TABLES = """
+/* What the agents work from: the facts bank, the master resume, your
+   conditions and the AI settings, one row per profile. */
+CREATE TABLE IF NOT EXISTS candidate (
+    profile_id INTEGER PRIMARY KEY,
+    facts      TEXT NOT NULL DEFAULT '',
+    resume     TEXT NOT NULL DEFAULT '',
+    conditions TEXT NOT NULL DEFAULT '{}',
+    engine     TEXT NOT NULL DEFAULT '{}',
+    updated_at TEXT NOT NULL
+);
+
+/* Each time an agent works: what it did and how many AI calls it used. */
+CREATE TABLE IF NOT EXISTS agent_runs (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    profile_id  INTEGER NOT NULL DEFAULT 1,
+    agent       TEXT NOT NULL,
+    status      TEXT NOT NULL DEFAULT 'running',
+    summary     TEXT NOT NULL DEFAULT '',
+    log         TEXT NOT NULL DEFAULT '',
+    ai_calls    INTEGER NOT NULL DEFAULT 0,
+    started_at  TEXT NOT NULL,
+    finished_at TEXT
+);
+
+/* What an agent asks you to decide. Nothing in it happens until you approve. */
+CREATE TABLE IF NOT EXISTS agent_queue (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    profile_id     INTEGER NOT NULL DEFAULT 1,
+    application_id INTEGER REFERENCES applications(id) ON DELETE CASCADE,
+    agent          TEXT NOT NULL,
+    kind           TEXT NOT NULL DEFAULT 'note',
+    title          TEXT NOT NULL,
+    detail         TEXT NOT NULL DEFAULT '',
+    state          TEXT NOT NULL DEFAULT 'pending',
+    created_at     TEXT NOT NULL,
+    decided_at     TEXT
+);
+"""
+
+
+SCHEMA = AGENT_TABLES + """
 CREATE TABLE IF NOT EXISTS profiles (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     name       TEXT NOT NULL,
@@ -138,6 +179,8 @@ CREATE INDEX IF NOT EXISTS idx_docs_app ON documents(application_id);
 CREATE INDEX IF NOT EXISTS idx_resumes_profile ON resumes(profile_id);
 CREATE INDEX IF NOT EXISTS idx_resumes_app ON resumes(application_id);
 CREATE INDEX IF NOT EXISTS idx_resume_files ON resume_files(resume_id);
+CREATE INDEX IF NOT EXISTS idx_runs_profile ON agent_runs(profile_id);
+CREATE INDEX IF NOT EXISTS idx_queue_profile ON agent_queue(profile_id, state);
 CREATE INDEX IF NOT EXISTS idx_sent_profile ON sent_log(profile_id, sent_on);
 CREATE INDEX IF NOT EXISTS idx_activity_app ON job_activity(application_id);
 """
@@ -492,6 +535,15 @@ def migration_7(conn):
     )
 
 
+def migration_8(conn):
+    """Agents get a facts bank to work from, a run log and a queue for you."""
+    # SCHEMA creates the tables on every start; the step records when a
+    # database first had them.
+    for statement in AGENT_TABLES.split(";"):
+        if "CREATE TABLE" in statement:
+            conn.execute(statement)
+
+
 
 
 # Every change to the shape of the database, in the order it happened, with the
@@ -507,6 +559,7 @@ MIGRATIONS = [
     (5, "fit reasons and gaps leave the notes", migration_5),
     (6, "postings carry an apply-by date", migration_6),
     (7, "agents leave a trail on the jobs they change", migration_7),
+    (8, "agents work from a facts bank and wait for approval", migration_8),
 ]
 
 
