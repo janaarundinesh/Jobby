@@ -55,3 +55,16 @@ def test_the_socket_dials_the_address_that_was_checked(monkeypatch):
 
     assert lookups == ["jobs.example"]
     assert dialled == ["93.184.216.34", "93.184.216.35"]
+
+
+def test_a_postings_closing_date_becomes_its_deadline(monkeypatch):
+    page = (
+        '<html><head><script type="application/ld+json">'
+        '{"@type": "JobPosting", "title": "Engineer", "validThrough": "2027-03-31T23:59:59+02:00",'
+        ' "hiringOrganization": {"name": "Bosch"}}'
+        "</script></head><body></body></html>"
+    )
+    monkeypatch.setattr(extract, "fetch_page", lambda url: (page, "https://jobs.example.com/jobs/1"))
+    fields = extract.extract_job("https://jobs.example.com/jobs/1")["fields"]
+    assert fields["deadline"] == "2027-03-31"
+    assert fields["company"] == "Bosch"

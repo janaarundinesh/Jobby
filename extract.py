@@ -550,6 +550,10 @@ def extract_job(url):
         salary = _salary(node)
         if salary:
             fields["salary"] = salary
+        # validThrough is the posting's closing time, often with a clock and zone.
+        valid = re.match(r"\s*(\d{4}-\d{2}-\d{2})", str(node.get("validThrough") or ""))
+        if valid:
+            fields["deadline"] = valid.group(1)
         employment = node.get("employmentType")
         if employment:
             if isinstance(employment, list):

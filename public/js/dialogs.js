@@ -33,6 +33,9 @@ export function syncPhaseFields() {
   $$(".phase-applied-only").forEach((field) => {
     field.hidden = phase === "to_apply";
   });
+  $$(".phase-to-apply-only").forEach((field) => {
+    field.hidden = phase !== "to_apply";
+  });
 }
 
 
@@ -106,6 +109,7 @@ export async function submitForm(event) {
   }
   if (data.applied_on === "") delete data.applied_on;
   if (data.next_step_on === "") data.next_step_on = null;
+  if (data.deadline === "") data.deadline = null;
   error.hidden = true;
   const saveButton = $("#modal-save");
   saveButton.disabled = true;

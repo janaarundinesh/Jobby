@@ -4370,3 +4370,28 @@ kbd {
 @media (max-width: 560px) {
   .fit-card { grid-template-columns: 1fr; }
 }
+
+/* To apply: the role carries its first gap, and the posting its last day. */
+.role-cell .role-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.role-gap {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--text-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.role-gap-label {
+  font-weight: 600;
+  color: color-mix(in srgb, var(--st-interview) 80%, var(--text));
+}
+.deadline-cell.is-empty { color: var(--text-faint); }
+.deadline-cell.is-soon .rel { color: color-mix(in srgb, var(--st-interview) 85%, var(--text)); font-weight: 600; }
+.deadline-cell.is-past { color: var(--text-faint); }
+.deadline-cell.is-past .rel { color: color-mix(in srgb, var(--danger) 78%, var(--text)); }
+/* Below the wide layout, the saved date steps aside for the apply-by date:
+   the list is sorted by fit, and the day a posting closes is what decides. */
+@media (max-width: 1439px) {
+  #toapply-table-shell .apps-table th:nth-child(4),
+  #toapply-table-shell .apps-table td:nth-child(4) { display: none; }
+}

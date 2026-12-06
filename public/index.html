@@ -245,6 +245,7 @@
         </select>
         <select id="filter-match" class="select" aria-label="Filter by resume match">
           <option value="">Any match</option>
+          <option value="ready">Ready to apply (70%+)</option>
           <option value="80">Match 80% and above</option>
           <option value="60">Match 60–79%</option>
           <option value="40">Match 40–59%</option>
@@ -312,6 +313,7 @@
             <th class="sortable source-col" data-sort="source">Source</th>
             <th class="sortable salary-col" data-sort="salary">Salary</th>
             <th class="sortable match-col" data-sort="match_pct" title="Estimated match with your resume">Match</th>
+            <th class="sortable date-col deadline-col" data-sort="deadline" title="The last day the posting takes applications">Apply by</th>
             <th class="link-col">Link</th>
             <th class="actions-col"><span class="sr-only">Actions</span></th>
           </tr>
@@ -503,6 +505,11 @@
           <label class="field phase-applied-only">
             <span>Stage</span>
             <select name="status" id="form-status"></select>
+          </label>
+          <label class="field phase-to-apply-only">
+            <span>Apply by</span>
+            <input type="date" name="deadline" />
+            <span class="field-hint">The last day the posting takes applications</span>
           </label>
         </div>
 

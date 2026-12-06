@@ -1804,3 +1804,34 @@ def test_an_import_dry_run_reports_duplicates_and_writes_nothing(api):
     ]
     assert check.data["duplicates"][1]["existing_row"] == 2
     assert len(api.get("/api/applications").data) == 1
+
+
+def test_a_saved_job_can_carry_an_apply_by_date(api):
+    created = api.post(
+        "/api/applications",
+        {"company": "Bosch", "role": "Engineer", "phase": "to_apply", "deadline": "2027-01-15"},
+    )
+    assert created.status == 201
+    assert created.data["deadline"] == "2027-01-15"
+    path = "/api/applications/%d" % created.data["id"]
+    assert api.patch(path, {"deadline": "not a date"}).status == 400
+    assert api.patch(path, {"deadline": ""}).data["deadline"] is None
+    assert api.create(company="None given")["deadline"] is None
+
+
+def test_an_import_reads_the_deadline_other_tools_write(api):
+    api.post(
+        "/api/import",
+        {
+            "applications": [
+                {"company": "A", "role": "One", "valid_through": "2027-02-01T23:59:00+01:00"},
+                {"company": "B", "role": "Two", "apply_by": "28.02.2027"},
+                {"company": "C", "role": "Three", "deadline": "soon"},
+            ]
+        },
+    )
+    jobs = {app["company"]: app for app in api.get("/api/applications").data}
+    assert jobs["A"]["deadline"] == "2027-02-01"
+    assert jobs["B"]["deadline"] == "2027-02-28"
+    # An unreadable deadline is dropped, not a reason to lose the posting.
+    assert jobs["C"]["deadline"] is None

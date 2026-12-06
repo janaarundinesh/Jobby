@@ -24,7 +24,7 @@ export function exportCSV() {
   }
   const columns = [
     "id", "phase", "company", "role", "status", "applied_on", "work_mode", "location", "source",
-    "salary", "match_pct", "contact_name", "contact_email", "job_url", "next_step", "next_step_on", "description", "fit_reasons", "fit_gaps", "notes", "reviewed_at",
+    "salary", "match_pct", "contact_name", "contact_email", "job_url", "next_step", "next_step_on", "deadline", "description", "fit_reasons", "fit_gaps", "notes", "reviewed_at",
   ];
   const cell = (value) => '"' + String(value == null ? "" : value).replace(/"/g, '""') + '"';
   const rows = [columns.join(",")];
@@ -53,6 +53,7 @@ export const HEADER_ALIASES = {
   next_step: ["next_step", "next_action", "next"],
   next_step_on: ["next_step_on", "next_step_date", "follow_up", "follow_up_date", "followup_date", "reminder"],
   description: ["description", "job_description", "jd", "role_description"],
+  deadline: ["deadline", "apply_by", "application_deadline", "closing_date", "valid_through", "validthrough", "expires"],
   match_pct: [
     "match_pct", "match", "match_percentage", "match_score", "estimated_match_pct", "estimated_match",
     "resume_match", "resume_match_pct", "fit_pct", "match_pct_estimate",
@@ -195,7 +196,7 @@ export function cleanImportedRow(row) {
   Object.keys(row).forEach((key) => {
     let value = row[key];
     if (value == null) return;
-    if (Array.isArray(value)) value = value.join("\n- ");
+    if (Array.isArray(value)) value = value.map((item) => "- " + item).join("\n");
     else if (isObject(value)) return;
     value = String(value).trim();
     if (!value) return;
@@ -209,7 +210,7 @@ export function cleanImportedRow(row) {
       if (!value) return;
     }
     if (key === "work_mode") value = normalizeWorkMode(value);
-    if (key === "applied_on" || key === "next_step_on") {
+    if (key === "applied_on" || key === "next_step_on" || key === "deadline") {
       value = normalizeDate(value);
       if (!value) return;
     }

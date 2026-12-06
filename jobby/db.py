@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS applications (
     applied_on    TEXT NOT NULL DEFAULT '',
     next_step     TEXT NOT NULL DEFAULT '',
     next_step_on  TEXT,
+    deadline      TEXT,
     notes         TEXT NOT NULL DEFAULT '',
     match_pct     INTEGER,
     fit_reasons   TEXT NOT NULL DEFAULT '',
@@ -457,6 +458,13 @@ def migration_5(conn):
 
 
 
+def migration_6(conn):
+    """A posting can carry the last day it takes applications."""
+    add_column(conn, "applications", "deadline", "TEXT")
+
+
+
+
 # Every change to the shape of the database, in the order it happened, with the
 # version that records it. A database keeps the versions it has already run, so
 # each step happens once. The steps also check what they change, because a
@@ -468,6 +476,7 @@ MIGRATIONS = [
     (3, "profiles carry a PIN", migration_3),
     (4, "goals belong to a profile", migration_4),
     (5, "fit reasons and gaps leave the notes", migration_5),
+    (6, "postings carry an apply-by date", migration_6),
 ]
 
 

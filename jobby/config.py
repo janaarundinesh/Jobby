@@ -114,6 +114,7 @@ APPLICATION_COLUMNS = set(TEXT_LIMITS) | {
     "work_mode",
     "applied_on",
     "next_step_on",
+    "deadline",
     "match_pct",
     "reviewed_at",
 }

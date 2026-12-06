@@ -1,7 +1,7 @@
 /* Jobby — The job detail drawer, its documents and the document preview.
    ES module, no build step. Open the dashboard through server.py. */
 
-import { $, DOC_LABEL, ICON, MODE_LABEL, STATUS_LABEL, api, daysSince, download, dueLabel, esc, fetchFile, fmtDate, formatSize, formatTimestamp, isOverdue, jobHref, matchBadge, matchBand, matchPct, needsReview, relativeDays, state, statusSelectOptions, toast } from "./core.js";
+import { $, DOC_LABEL, ICON, MODE_LABEL, STATUS_LABEL, api, daysSince, deadlineLabel, download, dueLabel, esc, fetchFile, fmtDate, formatSize, formatTimestamp, isOverdue, jobHref, matchBadge, matchBand, matchPct, needsReview, relativeDays, state, statusSelectOptions, toast } from "./core.js";
 import { updateLocal } from "./data.js";
 
 
@@ -174,7 +174,14 @@ export function drawerHTML(app, events, documents) {
     "<h3>Details</h3>" +
     '<dl class="kv-grid">' +
     (saved
-      ? detail("Saved on", fmtDate(app.created_at))
+      ? detail("Saved on", fmtDate(app.created_at)) +
+        detail(
+          "Apply by",
+          app.deadline ? fmtDate(app.deadline) : "",
+          app.deadline
+            ? esc(fmtDate(app.deadline)) + '<span class="kv-hint">' + esc(deadlineLabel(app.deadline)) + "</span>"
+            : ""
+        )
       : detail("Applied on", fmtDate(app.applied_on))) +
     (app.reviewed_at ? detail("Last reviewed", fmtDate(app.reviewed_at)) : "") +
     detail(

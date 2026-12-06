@@ -72,7 +72,8 @@ export const state = {
   view: localStorage.getItem("jobpipe:view") === "board" ? "board" : "table",
   sort: {
     applied: { key: "applied_on", dir: "desc" },
-    to_apply: { key: "created_at", dir: "desc" },
+    // The best fits first: the list is a queue of what to send next.
+    to_apply: { key: "match_pct", dir: "desc" },
   },
   filters: { q: "", status: "", mode: "", source: "", match: "" },
   modalMode: "manual",
@@ -270,6 +271,36 @@ export function dueLabel(iso) {
   if (diff < 0) return "Overdue by " + Math.abs(diff) + "d";
   if (diff === 1) return "Due tomorrow";
   return "Due in " + diff + "d";
+}
+
+
+/* How long a posting keeps taking applications, in words. */
+export function deadlineLabel(iso) {
+  const diff = dayDiff(iso);
+  if (diff == null) return "";
+  if (diff < 0) return "Closed " + Math.abs(diff) + "d ago";
+  if (diff === 0) return "Closes today";
+  if (diff === 1) return "Closes tomorrow";
+  return "Closes in " + diff + "d";
+}
+
+
+/* "past", "soon" (three days or less) or "" for a deadline further off. */
+export function deadlineTone(iso) {
+  const diff = dayDiff(iso);
+  if (diff == null) return "";
+  if (diff < 0) return "past";
+  return diff <= 3 ? "soon" : "";
+}
+
+
+/* The first line of a job's gaps, for a table that has room for one. */
+export function firstGap(app) {
+  const line = String(app.fit_gaps || "")
+    .split("\n")
+    .map((item) => item.trim().replace(/^[-*\u2022]\s+/, ""))
+    .find(Boolean);
+  return line || "";
 }
 
 

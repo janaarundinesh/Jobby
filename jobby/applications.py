@@ -1,5 +1,6 @@
 """Jobby — Jobs: validation, storage, the trash and imports."""
 
+from datetime import datetime
 import os
 import re
 import shutil
@@ -36,6 +37,7 @@ def clean_create(payload):
         "work_mode": _work_mode(payload, "onsite"),
         "applied_on": applied_on,
         "next_step_on": _date(payload, "next_step_on"),
+        "deadline": _date(payload, "deadline"),
         "match_pct": _match_pct(payload),
     }
     for key, limit in TEXT_LIMITS.items():
@@ -68,6 +70,8 @@ def clean_patch(payload):
         data["applied_on"] = _date(payload, "applied_on") or ""
     if "next_step_on" in payload:
         data["next_step_on"] = _date(payload, "next_step_on")
+    if "deadline" in payload:
+        data["deadline"] = _date(payload, "deadline")
     if payload.get("mark_reviewed") is True:
         data["reviewed_at"] = now_iso()
     if "match_pct" in payload:
@@ -575,6 +579,31 @@ def purge_application(db_path, profile_id, app_id):
 
 
 
+# What other tools call the last day a posting takes applications.
+DEADLINE_ALIASES = ("apply_by", "application_deadline", "closing_date", "valid_through", "validthrough", "expires")
+
+
+def tolerant_date(value):
+    """A date from a file as YYYY-MM-DD, or None when it cannot be read."""
+    text = _flat_text(value)
+    if not text:
+        return None
+    match = re.match(r"^(\d{4})-(\d{1,2})-(\d{1,2})", text)
+    if match:
+        year, month, day = match.groups()
+    else:
+        match = re.match(r"^(\d{1,2})\.(\d{1,2})\.(\d{4})$", text)
+        if not match:
+            return None
+        day, month, year = match.groups()
+    try:
+        return datetime(int(year), int(month), int(day)).strftime("%Y-%m-%d")
+    except ValueError:
+        return None
+
+
+
+
 # Analysis a file may carry next to a posting, by the column it is stored in.
 # The first name is the column itself; the rest are what other tools call it.
 IMPORT_FIT_FIELDS = (
@@ -659,6 +688,13 @@ def prepare_import_row(item):
                 row["match_pct"] = row[key]
                 break
     row["match_pct"] = tolerant_match_pct(row.get("match_pct"))
+    if not _has_text(row, "deadline"):
+        for key in DEADLINE_ALIASES:
+            if _has_text(row, key):
+                row["deadline"] = row[key]
+                break
+    # A deadline a file wrote some other way is dropped rather than failing the row.
+    row["deadline"] = tolerant_date(row.get("deadline"))
 
     for key in ("notes", "personal_notes"):
         text = _flat_text(row.get(key))

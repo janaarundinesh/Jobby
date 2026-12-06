@@ -257,6 +257,55 @@ def test_an_import_finds_a_posting_by_its_link(page):
     assert "Bosch" in page.inner_text("#toapply-table-body")
 
 
+def test_to_apply_puts_the_best_fits_first(page):
+    """The saved list is a queue: best match on top, its gap and deadline beside it."""
+    import datetime
+
+    soon = (datetime.date.today() + datetime.timedelta(days=2)).isoformat()
+    payload = json.dumps(
+        [
+            {"company": "Low Fit", "role": "Analyst", "match_pct": 41},
+            {
+                "company": "Best Fit",
+                "role": "Simulation Engineer",
+                "match_pct": 88,
+                "important_missing_requirements": ["German C1", "AUTOSAR"],
+                "apply_by": soon,
+            },
+            {"company": "Middle Fit", "role": "Developer", "match_pct": 72},
+        ]
+    ).encode("utf-8")
+    enter_profile(page)
+    page.click("#new-btn")
+    page.wait_for_selector("#modal-backdrop:not([hidden])")
+    page.click('[data-mode="file"]')
+    page.set_input_files(
+        "#modal-import-file",
+        {"name": "jobs.json", "mimeType": "application/json", "buffer": payload},
+    )
+    page.wait_for_selector("#modal-backdrop", state="hidden")
+    page.wait_for_function(
+        "() => document.querySelectorAll('#toapply-table-body tr').length === 3"
+    )
+    names = page.locator("#toapply-table-body .company-name").all_inner_texts()
+    assert names == ["Best Fit", "Middle Fit", "Low Fit"]
+    first = page.locator("#toapply-table-body tr").first
+    assert "Gap German C1" in " ".join(first.locator(".role-gap").inner_text().split())
+    assert "Closes in 2d" in first.locator(".deadline-cell").inner_text()
+
+    page.select_option("#filter-match", "ready")
+    page.wait_for_function(
+        "() => document.querySelectorAll('#toapply-table-body tr').length === 2"
+    )
+
+    # The deadline is in the form for a saved job, where the stage would be.
+    page.locator("#toapply-table-body tr").first.locator('[data-action="edit"]').click()
+    page.wait_for_selector("#modal-backdrop:not([hidden])")
+    assert page.input_value('input[name="deadline"]') == soon
+    assert page.locator('input[name="deadline"]').is_visible()
+    assert not page.locator("#form-status").is_visible()
+
+
 def test_importing_postings_without_a_status_saves_them_to_apply(page):
     """A file of postings is a to-apply list; the analysis it carries is kept."""
     payload = json.dumps(
@@ -796,10 +845,10 @@ def test_jobs_sort_and_filter_by_resume_match(page):
 
     header = page.locator('#toapply-table-shell th[data-sort="match_pct"]')
     assert header.count() == 1
-    assert header.inner_text().strip().lower() == "match"
+    assert header.inner_text().strip().lower().rstrip("▲▼") == "match"
 
-    # Highest match first, and a job with no estimate never pretends to be low.
-    header.click()
+    # Highest match first without asking, and a job with no estimate never
+    # pretends to be low.
     assert header.get_attribute("aria-sort") == "descending"
     assert companies() == [
         "High Match Co",
@@ -1119,7 +1168,7 @@ def test_the_tables_show_the_job_link_instead_of_the_next_step(page):
 
     # Link has taken the column's place, and the next step is out of the table.
     headers = page.locator("#toapply-table-shell thead th")
-    assert headers.nth(7).inner_text().strip().lower() == "link"
+    assert headers.nth(8).inner_text().strip().lower() == "link"
     assert "next step" not in page.locator("#toapply-table-shell thead").inner_text().lower()
     assert page.locator("#applied-table-shell thead th").nth(5).inner_text().strip().lower() == "link"
 

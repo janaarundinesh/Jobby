@@ -158,9 +158,15 @@ before saving.
 
 ![To apply: saved postings with their match, source and link](docs/screenshots/to-apply.jpg)
 
-Jobs you saved but have not sent. The same table as *Applied* — search, filters,
-sort, links and match — minus the stage column, with a one-click **Mark as
-applied** on every row.
+Jobs you saved but have not sent, as a queue of what to send next:
+
+- **Best fits first.** The list opens sorted by **Match**, highest on top; jobs with no estimate sit at the bottom. Click another header to sort by it instead.
+- **The first gap under each role.** When a job has [gaps](#the-job-drawer), the first one shows in amber under the role, so a high match with a deal-breaker is visible before you open it.
+- **Apply by.** The last day a posting takes applications, with *Closes in 5d* under it — amber from three days out, red once it has passed. Sort by it to see what closes first; jobs without one sit at the end. Set it in the form (it takes the Stage field's place for a saved job), import it, or let **From link** read it from the posting's `validThrough`. Below 1440 px the *Saved* date steps aside to make room.
+- **Ready to apply (70%+)** in the match filter narrows the list to the jobs worth sending today.
+
+Otherwise it is the same table as *Applied* — search, filters, links — minus the
+stage column, with a one-click **Mark as applied** on every row.
 
 Saved jobs are deliberately out of the pipeline: they do not count towards the
 funnel, follow-up reminders, the streak or the board until you send them. That
@@ -296,13 +302,13 @@ Nothing is emptied automatically.
 
 - **Search** reads company, role, location, source, description, the fit text and notes. `/` focuses it.
 - **Filters** narrow by stage, location type, source and resume match. Stage matters only for Applied; the rest apply on every tab and to the board as well as the table.
-- **Sorting** — click a table header, or focus it and press `Enter`. Dates sort newest first and **Match** sorts highest first, so one click shows your best-fitting saved jobs at the top. Jobs with no estimate always sit at the bottom rather than pretending to be a 0% match; the sorted column reports `aria-sort`.
+- **Sorting** — click a table header, or focus it and press `Enter`. *To apply* starts sorted by **Match**, *Applied* by date. Dates sort newest first (*Apply by* soonest first) and **Match** sorts highest first, so one click shows your best-fitting saved jobs at the top. Jobs with no estimate always sit at the bottom rather than pretending to be a 0% match; the sorted column reports `aria-sort`.
 - **The link column** holds one small icon button per row — a box with an arrow leaving it — instead of a wall of URLs, hovering to say *Open position* and where it goes. A job with no link shows `—`. A value that is not a web address stays visible as saved, dim and unlinked, rather than becoming a link that goes nowhere.
 - **Long values are clipped, not left to push the table around.** An aggregator's source line or tracking URL is shortened to one line in the table, and trimmed to the app's limit when imported, so the Match column is never pushed off screen. Below 1100 px the Source and Salary columns step aside; from 1440 px the tables switch to fixed columns so the compact ones keep their width and the text columns share the rest.
 
 ### Import format
 
-CSV headers are matched loosely: `position`/`title` → role, `date applied` → applied_on, `company name` → company, `job description` → description, `estimated match pct` → match_pct. Only **company** and **role** are required.
+CSV headers are matched loosely: `position`/`title` → role, `date applied` → applied_on, `company name` → company, `job description` → description, `estimated match pct` → match_pct, `apply by` / `closing date` / `application deadline` / `valid through` → deadline (`YYYY-MM-DD` or `DD.MM.YYYY`). Only **company** and **role** are required.
 
 ```csv
 Company,Role,Phase,Status,Applied On,Location,Work Mode,Source,Salary,Match %,Job URL,Next Step,Next Step Date,Contact,Email,Description,Notes
@@ -518,7 +524,8 @@ POST   /api/applications                      create; answers 409 with {"matches
                                               on the list (each match has a "reason": "url" or
                                               "name"), unless {"force": true} adds a second copy
 PATCH  /api/applications/<id>                 partial update (phase, status, description, match_pct,
-                                              fit_reasons, fit_gaps, …); match_pct is 0–100, "" clears it;
+                                              fit_reasons, fit_gaps, deadline, …); match_pct is 0–100,
+                                              "" clears it; deadline is YYYY-MM-DD or null;
                                               fit_reasons and fit_gaps are text up to 10,000 characters
                                               { "mark_reviewed": true } records a review
 DELETE /api/applications/<id>                 move job to trash (soft delete)

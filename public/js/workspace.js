@@ -1,7 +1,7 @@
 /* Jobby — The Applied / To apply / Trash workspace: table, board and filters.
    ES module, no build step. Open the dashboard through server.py. */
 
-import { $, $$, ICON, MODE_LABEL, STATUSES, STATUS_LABEL, TABS, daysSince, emptyState, esc, fmtDate, fmtShortDate, isOverdue, jobHref, matchBadge, matchBand, matchPct, needsReview, parseDateOnly, relativeDays, state, statusSelectOptions } from "./core.js";
+import { $, $$, ICON, MODE_LABEL, STATUSES, STATUS_LABEL, TABS, daysSince, deadlineLabel, deadlineTone, emptyState, esc, firstGap, fmtDate, fmtShortDate, isOverdue, jobHref, matchBadge, matchBand, matchPct, needsReview, parseDateOnly, relativeDays, state, statusSelectOptions } from "./core.js";
 import { appsIn, renderProfileChrome, updateBulkBar, visibleApps } from "./data.js";
 import { renderOverview } from "./overview.js";
 import { renderResumePanel } from "./resume.js";
@@ -263,13 +263,14 @@ export function toApplyRow(app) {
     '<div class="company-name">' + esc(app.company) + "</div>" +
     (meta ? '<div class="company-meta">' + esc(meta) + "</div>" : "") +
     "</td>" +
-    '<td class="role-cell" title="' + esc(app.role) + '">' + esc(app.role) + "</td>" +
+    toApplyRoleCell(app) +
     '<td class="date-cell">' + esc(fmtDate(app.created_at)) +
     '<span class="rel">' + esc(relativeDays(app.created_at)) + "</span></td>" +
     '<td><span class="source-chip' + (app.source ? "" : " is-empty") + '">' +
     esc(app.source || "—") + "</span></td>" +
     '<td class="salary-cell"><span>' + esc(app.salary || "—") + "</span></td>" +
     matchCell(app) +
+    deadlineCell(app) +
     linkCell(app) +
     '<td class="actions-col"><div class="row-actions">' +
     '<button type="button" class="mark-applied" data-action="mark-applied" data-id="' + app.id + '" title="Mark as applied" aria-label="Mark ' + esc(app.company) + ' as applied">' + ICON.check + "</button>" +
@@ -277,6 +278,30 @@ export function toApplyRow(app) {
     '<button type="button" class="danger" data-action="delete" data-id="' + app.id + '" title="Move to trash" aria-label="Move ' + esc(app.company) + ' to trash">' + ICON.trash + "</button>" +
     "</div></td>" +
     "</tr>"
+  );
+}
+
+
+/* The role, with the job's first gap under it: the one thing to know before
+   deciding whether a good match is worth sending today. */
+function toApplyRoleCell(app) {
+  const gap = firstGap(app);
+  return (
+    '<td class="role-cell" title="' + esc(app.role) + (gap ? "\nGap: " + esc(gap) : "") + '">' +
+    '<div class="role-name">' + esc(app.role) + "</div>" +
+    (gap ? '<div class="role-gap"><span class="role-gap-label">Gap</span> ' + esc(gap) + "</div>" : "") +
+    "</td>"
+  );
+}
+
+
+function deadlineCell(app) {
+  if (!app.deadline) return '<td class="date-cell deadline-cell is-empty">—</td>';
+  const tone = deadlineTone(app.deadline);
+  return (
+    '<td class="date-cell deadline-cell' + (tone ? " is-" + tone : "") + '">' +
+    esc(fmtDate(app.deadline)) +
+    '<span class="rel">' + esc(deadlineLabel(app.deadline)) + "</span></td>"
   );
 }
 

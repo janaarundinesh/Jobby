@@ -88,6 +88,7 @@ function inMatchBand(band, app) {
   if (band === "none") return pct === null;
   if (pct === null) return false;
   if (band === "under40") return pct < 40;
+  if (band === "ready") return pct >= 70;
   if (band === "80") return pct >= 80;
   if (band === "60") return pct >= 60 && pct < 80;
   if (band === "40") return pct >= 40 && pct < 60;
@@ -125,6 +126,16 @@ export function sortApps(list, sort) {
       if (left === null) return 1;
       if (right === null) return -1;
       if (left !== right) return (left - right) * factor;
+      return b.id - a.id;
+    });
+  }
+  if (key === "deadline") {
+    // No deadline is not the most urgent one: those jobs sit at the end.
+    return list.slice().sort((a, b) => {
+      if (!a.deadline && !b.deadline) return b.id - a.id;
+      if (!a.deadline) return 1;
+      if (!b.deadline) return -1;
+      if (a.deadline !== b.deadline) return (a.deadline < b.deadline ? -1 : 1) * factor;
       return b.id - a.id;
     });
   }
