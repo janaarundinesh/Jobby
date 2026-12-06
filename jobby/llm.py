@@ -18,7 +18,7 @@ PROVIDERS = ["claude-cli", "off"]
 
 MODELS = ["sonnet", "opus", "haiku"]
 
-DEFAULT_ENGINE = {"provider": "claude-cli", "model": "sonnet", "daily_calls": 30}
+DEFAULT_ENGINE = {"provider": "claude-cli", "model": "sonnet", "daily_calls": 30, "auto_daily": True}
 
 # Where installers put the command when it is not on the PATH a launcher sees
 # (the macOS app and the Windows script start with a short PATH).

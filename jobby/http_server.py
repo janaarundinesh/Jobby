@@ -18,6 +18,7 @@ import time
 from jobby.agents import agent_key_matches, changed_fields, clean_agent_name, ensure_agent_key, list_activity, log_activity
 from jobby.applications import clean_create, clean_patch, create_application, duplicate_jobs, get_application, get_settings, import_applications, list_applications, purge_application, purge_trash, restore_application, save_settings, soft_delete_application, update_application
 from jobby.auth import create_profile, default_profile_id, delete_profile, get_profile, list_profiles, revoke_tokens, set_profile_pin, token_is_valid, unlock_profile, update_profile
+from jobby import runner
 from jobby.crew import add_queue_item, crew_overview, decide_queue_item, get_candidate, list_queue, list_runs, save_candidate, start_run, update_run
 from jobby.config import API_TOKEN, ApiError, CONTENT_TYPES, DEFAULT_DB, LOOPBACK_HOSTS, MAX_BODY, PUBLIC_DIR, content_security_policy, host_name
 from jobby.db import backup_database, build_backup_archive, connect, init_db, list_backups, restore_backup, sent_counts
@@ -394,7 +395,20 @@ class Handler(BaseHTTPRequestHandler):
         if not parts:
             if self.command != "GET":
                 raise ApiError(405, "Method not allowed")
-            return self.send_json(crew_overview(self.db_path, profile_id))
+            overview = crew_overview(self.db_path, profile_id)
+            overview["running"] = runner.is_running(self.db_path, profile_id)
+            return self.send_json(overview)
+        if parts[0] == "agents" and len(parts) == 3 and parts[2] == "run":
+            # Start an agent from the Agents tab. It works in the background;
+            # the run log shows how it goes.
+            if self.command != "POST":
+                raise ApiError(405, "Method not allowed")
+            if parts[1] not in runner.AGENTS:
+                raise ApiError(404, "Unknown agent")
+            run = runner.start(self.db_path, profile_id, parts[1])
+            if run is None:
+                raise ApiError(409, "That agent is already running")
+            return self.send_json(run, 202)
         if parts[0] == "runs":
             if len(parts) == 1:
                 if self.command == "GET":
@@ -987,6 +1001,19 @@ def main(argv=None):
     print("Running at %s" % url)
     print("Database: %s" % os.path.abspath(args.db))
     print("Press Ctrl+C to stop")
+
+    def profile_ids():
+        conn = connect(args.db)
+        try:
+            return [row["id"] for row in conn.execute("SELECT id FROM profiles")]
+        finally:
+            conn.close()
+
+    # Once a day while Jobby is open, the job scout looks for new postings
+    # (switch it off per profile on the Agents tab).
+    threading.Thread(
+        target=runner.daily_loop, args=(args.db, profile_ids), name="jobby-daily", daemon=True
+    ).start()
     if args.exit_when_idle > 0:
         print("Stops on its own after %g seconds with no request" % args.exit_when_idle)
         threading.Thread(

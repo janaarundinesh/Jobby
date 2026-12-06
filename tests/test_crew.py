@@ -37,7 +37,7 @@ def test_the_candidate_starts_empty_and_keeps_what_is_saved(api):
     assert conditions["roles"] == ["QA Engineer", "Test Automation Engineer"]
     assert conditions["min_salary"] == 55000
     assert conditions["german_level"] == "B1"
-    assert saved.data["engine"] == {"provider": "claude-cli", "model": "haiku", "daily_calls": 12}
+    assert saved.data["engine"] == {"provider": "claude-cli", "model": "haiku", "daily_calls": 12, "auto_daily": True}
 
     # A partial save leaves the rest alone.
     api.request("PATCH", "/api/candidate", {"resume": "\\documentclass{article}"})

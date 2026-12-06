@@ -15,7 +15,7 @@ Three things live here, per profile:
 
 import json
 
-from jobby.config import ApiError, now_iso, today_iso
+from jobby.config import ApiError, now_iso
 from jobby.db import connect
 from jobby.llm import DEFAULT_ENGINE, MODELS, PROVIDERS, engine_status
 
@@ -30,11 +30,15 @@ LANGUAGE_LEVELS = ["", "none", "A1", "A2", "B1", "B2", "C1", "C2", "native"]
 
 WORK_MODES = ["remote", "hybrid", "onsite"]
 
+CAREER_LEVELS = ["", "entry", "mid", "senior"]
+
 DEFAULT_CONDITIONS = {
     "roles": [],
     "locations": [],
     "work_modes": ["remote", "hybrid", "onsite"],
     "min_salary": None,
+    "level": "",
+    "english_only": False,
     "german_level": "",
     "english_level": "",
     "visa": "",
@@ -147,6 +151,12 @@ def clean_conditions(raw, current):
             if number < 0 or number > 10000000:
                 raise ApiError(400, "conditions.min_salary is out of range")
             result["min_salary"] = number
+    if "level" in raw:
+        if raw["level"] not in CAREER_LEVELS:
+            raise ApiError(400, "conditions.level must be entry, mid, senior or empty")
+        result["level"] = raw["level"]
+    if "english_only" in raw:
+        result["english_only"] = bool(raw["english_only"])
     for key in ("german_level", "english_level"):
         if key in raw:
             value = raw[key] or ""
@@ -182,6 +192,8 @@ def clean_engine(raw, current):
         if calls < 0 or calls > 1000:
             raise ApiError(400, "engine.daily_calls must be between 0 and 1000")
         result["daily_calls"] = calls
+    if "auto_daily" in raw:
+        result["auto_daily"] = bool(raw["auto_daily"])
     return result
 
 
@@ -234,7 +246,7 @@ def calls_today(db_path, profile_id):
         row = conn.execute(
             "SELECT COALESCE(SUM(ai_calls), 0) AS calls FROM agent_runs"
             " WHERE profile_id = ? AND substr(started_at, 1, 10) = ?",
-            (profile_id, today_iso()),
+            (profile_id, now_iso()[:10]),
         ).fetchone()
     finally:
         conn.close()

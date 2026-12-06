@@ -439,7 +439,11 @@
         <h1>Agents</h1>
         <p class="section-sub">Helpers that find jobs, check the fit and draft your documents. Nothing is sent without your approval.</p>
       </div>
-      <button type="button" class="btn btn-ghost" id="crew-refresh">Refresh</button>
+      <div class="crew-run-buttons">
+        <button type="button" class="btn btn-ghost" id="crew-refresh">Refresh</button>
+        <button type="button" class="btn btn-ghost" id="crew-run-fit" data-crew-run="fit-checker">Check fit</button>
+        <button type="button" class="btn btn-primary" id="crew-run-scout" data-crew-run="job-scout">Find jobs now</button>
+      </div>
     </div>
 
     <div class="panel-grid crew-grid">
@@ -474,6 +478,10 @@
             </select>
           </label>
         </div>
+        <label class="crew-toggle">
+          <input type="checkbox" id="crew-auto" />
+          <span>Find new jobs once a day while Jobby is open</span>
+        </label>
         <label class="field">
           <span>AI calls per day <span class="field-hint">Agents stop for the day at this number, to leave room in your plan for you.</span></span>
           <input type="number" id="crew-daily" min="0" max="1000" step="1" />
@@ -506,6 +514,21 @@
           <label class="field">
             <span>Places <span class="field-hint">Cities, or Remote</span></span>
             <input id="crew-locations" placeholder="Berlin, Hamburg, Remote" autocomplete="off" />
+          </label>
+        </div>
+        <div class="field-row">
+          <label class="field">
+            <span>Career level</span>
+            <select id="crew-level">
+              <option value="">Any</option>
+              <option value="entry">Entry level (0–2 years): skip senior, lead and manager roles</option>
+              <option value="mid">Mid level</option>
+              <option value="senior">Senior</option>
+            </select>
+          </label>
+          <label class="crew-toggle crew-toggle-field">
+            <input type="checkbox" id="crew-english-only" />
+            <span>English-speaking jobs only (skip postings written in German)</span>
           </label>
         </div>
         <fieldset class="field crew-modes">

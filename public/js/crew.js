@@ -73,6 +73,15 @@ function drawCrew() {
     badge.hidden = !data.queue.length;
   }
 
+  const running = data.running || [];
+  $$("[data-crew-run]").forEach((button) => {
+    const busy = running.includes(button.dataset.crewRun);
+    button.disabled = busy || (button.dataset.crewRun === "job-scout" && running.length > 0);
+    if (busy) button.textContent = "Working…";
+    else button.textContent = button.dataset.crewRun === "job-scout" ? "Find jobs now" : "Check fit";
+  });
+  pollWhileRunning();
+
   const ai = data.ai;
   const status = $("#crew-engine-status");
   status.className = "crew-engine-status " + (ai.available ? "is-ready" : "is-missing");
@@ -113,7 +122,7 @@ function drawCrew() {
           <pre class="crew-log">${esc(run.log || "No log.")}</pre>
         </details>
       </li>`).join("")
-    : `<li class="crew-empty">No runs yet. The job scout and fit checker arrive in the next update.</li>`;
+    : `<li class="crew-empty">No runs yet. Fill in your facts and conditions, then press Find jobs now.</li>`;
 }
 
 
@@ -140,6 +149,9 @@ function fillForm() {
   $("#crew-exclude").value = list(c.exclude_keywords);
   $("#crew-exclude-companies").value = list(c.exclude_companies);
   $("#crew-notes").value = c.notes;
+  $("#crew-level").value = c.level || "";
+  $("#crew-english-only").checked = !!c.english_only;
+  $("#crew-auto").checked = candidate.engine.auto_daily !== false;
   $("#crew-provider").value = candidate.engine.provider;
   $("#crew-model").value = candidate.engine.model;
   $("#crew-daily").value = candidate.engine.daily_calls;
@@ -175,6 +187,8 @@ function saveFacts(event) {
       visa: $("#crew-visa").value,
       german_level: $("#crew-german").value,
       english_level: $("#crew-english").value,
+      level: $("#crew-level").value,
+      english_only: $("#crew-english-only").checked,
       exclude_keywords: split($("#crew-exclude").value),
       exclude_companies: split($("#crew-exclude-companies").value),
       notes: $("#crew-notes").value,
@@ -190,6 +204,7 @@ function saveEngine() {
       provider: $("#crew-provider").value,
       model: $("#crew-model").value,
       daily_calls: Number.isFinite(daily) ? daily : 30,
+      auto_daily: $("#crew-auto").checked,
     },
   }, true);
 }
@@ -207,10 +222,46 @@ async function decide(itemId, decision) {
 }
 
 
+let pollTimer = 0;
+
+
+/* While an agent works, re-read the tab every few seconds so the run log grows
+   in front of you. Stops when nothing is running or the tab is left. */
+function pollWhileRunning() {
+  clearTimeout(pollTimer);
+  if (!crew.overview || !crew.overview.running || !crew.overview.running.length) return;
+  pollTimer = setTimeout(async () => {
+    if (state.tab !== "agents") return;
+    try {
+      crew.overview = await api("/api/crew");
+      drawCrew();
+    } catch (error) {
+      return;
+    }
+    pollWhileRunning();
+  }, 4000);
+}
+
+
+async function runAgent(name) {
+  try {
+    await api("/api/crew/agents/" + name + "/run", { method: "POST" });
+    toast(name === "job-scout" ? "Looking for new jobs…" : "Checking fit…");
+    crew.overview = await api("/api/crew");
+    drawCrew();
+  } catch (error) {
+    toast(error.message || "Could not start the agent", true);
+  }
+}
+
+
 export function bindCrewEvents() {
   $("#crew-facts-form").addEventListener("submit", saveFacts);
   $("#crew-refresh").addEventListener("click", loadCrew);
-  ["#crew-provider", "#crew-model", "#crew-daily"].forEach((selector) => {
+  $$("[data-crew-run]").forEach((button) => {
+    button.addEventListener("click", () => runAgent(button.dataset.crewRun));
+  });
+  ["#crew-provider", "#crew-model", "#crew-daily", "#crew-auto"].forEach((selector) => {
     $(selector).addEventListener("change", saveEngine);
   });
   $("#crew-queue").addEventListener("click", (event) => {

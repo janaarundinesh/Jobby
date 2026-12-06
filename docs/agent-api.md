@@ -208,3 +208,22 @@ these endpoints (all under `/api/v1/`, with the same headers as above):
 `jobby/llm.py` is how an agent asks Claude: `ask(prompt, system, model)` and
 `ask_json(...)` call the `claude` command that is signed in on this computer,
 with every tool turned off, so the work counts against your Claude plan.
+
+## The built-in agents
+
+Two agents ship with Jobby and run inside it, so they need no key. Start them
+from the Agents tab (**Find jobs now**, **Check fit**) or with
+`POST /api/crew/agents/<job-scout|fit-checker>/run`.
+
+- **job-scout** (`jobby/scout.py`) searches the Bundesagentur für Arbeit job
+  board once per role in your conditions, and Arbeitnow. It spends no AI. It
+  skips postings that break your conditions, are already on your list or in the
+  Trash, and saves up to 20 of the best (by a keyword score against your facts)
+  to To apply, then hands over to the fit checker. While Jobby is open it runs
+  once a day unless you switch that off.
+- **fit-checker** (`jobby/fit.py`) asks Claude about each To apply job that has
+  no match yet, writes the match, fit reasons and gaps, and caps the match by
+  rule when a posting asks for more years or more German than your conditions
+  allow. Fits of 70% or more go to **Waiting for you**; a "skip" or anything
+  under 45% goes to the Trash with the reason in its gaps. It stops at the
+  day's AI call limit.
