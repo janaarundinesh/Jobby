@@ -444,9 +444,11 @@ class Handler(BaseHTTPRequestHandler):
             if len(parts) == 2:
                 if self.command not in ("PATCH", "PUT"):
                     raise ApiError(405, "Method not allowed")
-                return self.send_json(
-                    decide_queue_item(self.db_path, profile_id, item_id(parts[1]), self.read_json())
-                )
+                item = decide_queue_item(self.db_path, profile_id, item_id(parts[1]), self.read_json())
+                # Approving a job is the go-ahead for its documents.
+                if item["kind"] == "job" and item["state"] == "approved" and item["application_id"]:
+                    runner.start(self.db_path, profile_id, "writer")
+                return self.send_json(item)
         raise ApiError(404, "Unknown endpoint")
 
     def api(self, parts):

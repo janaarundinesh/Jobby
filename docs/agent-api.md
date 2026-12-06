@@ -227,3 +227,12 @@ from the Agents tab (**Find jobs now**, **Check fit**) or with
   allow. Fits of 70% or more go to **Waiting for you**; a "skip" or anything
   under 45% goes to the Trash with the reason in its gaps. It stops at the
   day's AI call limit.
+- **writer** (`jobby/writer.py`) starts when you approve a job on the Agents
+  tab. It drafts a tailored LaTeX resume (from the newest master in the LaTeX
+  editor, else the one in the facts bank) and a cover letter, using only your
+  facts bank. The reviewer then counts the posting's keywords you can honestly
+  claim, flags numbers that are not in your facts and posting terms you never
+  mention, and has Claude check every claim for being unsupported or
+  overstated. A failed draft goes back with the notes, up to three rounds. The
+  resume appears in the LaTeX editor under the job, the cover letter and the
+  review are attached to the job, and a "draft" item waits for you.
