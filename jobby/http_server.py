@@ -15,6 +15,7 @@ import sys
 import threading
 import time
 
+from jobby.agents import agent_key_matches, changed_fields, clean_agent_name, ensure_agent_key, list_activity, log_activity
 from jobby.applications import clean_create, clean_patch, create_application, duplicate_jobs, get_application, get_settings, import_applications, list_applications, purge_application, purge_trash, restore_application, save_settings, soft_delete_application, update_application
 from jobby.auth import create_profile, default_profile_id, delete_profile, get_profile, list_profiles, revoke_tokens, set_profile_pin, token_is_valid, unlock_profile, update_profile
 from jobby.config import API_TOKEN, ApiError, CONTENT_TYPES, DEFAULT_DB, LOOPBACK_HOSTS, MAX_BODY, PUBLIC_DIR, content_security_policy, host_name
@@ -213,10 +214,15 @@ class Handler(BaseHTTPRequestHandler):
         path = parsed.path
         self._body_read = False
         self.query = parse_qs(parsed.query)
+        self.agent = None
         parts = [unquote(part) for part in path.split("/") if part]
 
         if parts and parts[0] == "api":
-            return self.api(parts[1:])
+            # /api/v1/... is the same API under a name that can outlive it.
+            rest = parts[1:]
+            if rest and rest[0] == "v1":
+                rest = rest[1:]
+            return self.api(rest)
 
         if self.command in ("GET", "HEAD"):
             return self.serve_static(path)
@@ -267,6 +273,15 @@ class Handler(BaseHTTPRequestHandler):
         )
         if is_document_download or parts[0] == "session":
             return
+        # A script on this computer: it presents the key from the file beside
+        # the database instead of the dashboard's token and Origin.
+        authorization = (self.headers.get("Authorization") or "").strip()
+        if authorization:
+            scheme, _, presented = authorization.partition(" ")
+            if scheme.lower() != "bearer" or not agent_key_matches(self.db_path, presented):
+                raise ApiError(401, "Unknown agent key — read it from data/agent-key")
+            self.agent = clean_agent_name(self.headers.get("X-Jobby-Agent"))
+            return
         if self.command not in ("GET", "HEAD") and not self.origin_allowed():
             raise ApiError(403, "Requests must come from the dashboard itself")
         token = (self.headers.get("X-Api-Token") or "").strip()
@@ -305,6 +320,10 @@ class Handler(BaseHTTPRequestHandler):
         if row is None:
             raise ApiError(404, "Profile not found")
         if not row["pin_hash"]:
+            return
+        # The agent key is read from the data folder, which holds the database
+        # the PIN guards; a PIN would add nothing against whoever holds it.
+        if self.agent:
             return
         token = (self.headers.get("X-Profile-Token") or "").strip()
         if token_is_valid(token, profile_id):
@@ -583,7 +602,7 @@ class Handler(BaseHTTPRequestHandler):
                 force = isinstance(payload, dict) and payload.get("force") is True
                 dry_run = isinstance(payload, dict) and payload.get("dry_run") is True
                 imported, skipped, problems, duplicates = import_applications(
-                    self.db_path, profile_id, items, force=force, dry_run=dry_run
+                    self.db_path, profile_id, items, force=force, dry_run=dry_run, actor=self.agent
                 )
                 return self.send_json(
                     {
@@ -614,6 +633,10 @@ class Handler(BaseHTTPRequestHandler):
                     document = save_document(
                         self.db_path, profile_id, app_id, self.read_json()
                     )
+                    if self.agent:
+                        log_activity(
+                            self.db_path, app_id, self.agent, "attached", document.get("filename", "")
+                        )
                     return self.send_json(document, 201)
                 if len(parts) == 4:
                     try:
@@ -657,9 +680,15 @@ class Handler(BaseHTTPRequestHandler):
                                 else "That company and role are already on your list",
                                 {"matches": matches},
                             )
-                    return self.send_json(
-                        create_application(self.db_path, profile_id, data), 201
-                    )
+                    created = create_application(self.db_path, profile_id, data)
+                    if self.agent:
+                        log_activity(
+                            self.db_path,
+                            created["id"],
+                            self.agent,
+                            "saved it to apply" if created["phase"] == "to_apply" else "added it",
+                        )
+                    return self.send_json(created, 201)
                 raise ApiError(405, "Method not allowed")
 
             if len(parts) == 2:
@@ -677,13 +706,22 @@ class Handler(BaseHTTPRequestHandler):
                             "application": application,
                             "events": events,
                             "documents": documents,
+                            "activity": job_activity(self.db_path, app_id),
                         }
                     )
                 if self.command in ("PATCH", "PUT"):
                     data = clean_patch(self.read_json())
-                    return self.send_json(
-                        update_application(self.db_path, profile_id, app_id, data)
-                    )
+                    before = None
+                    if self.agent:
+                        before = get_application(self.db_path, profile_id, app_id)[0]
+                    updated = update_application(self.db_path, profile_id, app_id, data)
+                    if self.agent:
+                        fields = changed_fields(data, before)
+                        if fields:
+                            log_activity(
+                                self.db_path, app_id, self.agent, "updated", ", ".join(fields)
+                            )
+                    return self.send_json(updated)
                 if self.command == "DELETE":
                     permanent = (self.query.get("permanent") or ["0"])[0].lower() in (
                         "1", "true", "yes"
@@ -694,6 +732,8 @@ class Handler(BaseHTTPRequestHandler):
                     application = soft_delete_application(
                         self.db_path, profile_id, app_id
                     )
+                    if self.agent:
+                        log_activity(self.db_path, app_id, self.agent, "moved it to the trash")
                     return self.send_json({"trashed": app_id, "application": application})
                 raise ApiError(405, "Method not allowed")
 
@@ -828,6 +868,16 @@ def watch_idle(server, idle_seconds, interval=None, clock=time.monotonic, sleep=
 
 
 
+def job_activity(db_path, app_id):
+    conn = connect(db_path)
+    try:
+        return list_activity(conn, app_id)
+    finally:
+        conn.close()
+
+
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Jobby — Your Job Applications Tracking Buddy")
     parser.add_argument("--port", type=int, default=8787)
@@ -841,9 +891,19 @@ def main(argv=None):
         metavar="SECONDS",
         help="stop once no request has arrived for this many seconds",
     )
+    parser.add_argument(
+        "--agent-key",
+        action="store_true",
+        help="print the key scripts on this computer use to call the API, and exit",
+    )
     args = parser.parse_args(argv)
 
+    if args.agent_key:
+        init_db(args.db)
+        print(ensure_agent_key(args.db))
+        return
     init_db(args.db)
+    ensure_agent_key(args.db)
     Handler.db_path = args.db
     if host_name(args.host) not in LOOPBACK_HOSTS:
         # Serving beyond loopback is explicit, so accept that host name too.

@@ -715,7 +715,7 @@ def prepare_import_row(item):
 
 
 
-def import_applications(db_path, profile_id, items, force=False, dry_run=False):
+def import_applications(db_path, profile_id, items, force=False, dry_run=False, actor=None):
     """Insert rows from a file, leaving out jobs the profile already has.
 
     A file lists postings, not applications, so importing the same one twice used
@@ -799,6 +799,12 @@ def import_applications(db_path, profile_id, items, force=False, dry_run=False):
                 )
             if not force:
                 known.add(cursor.lastrowid, data["company"], data["role"], data["job_url"])
+            if actor:
+                conn.execute(
+                    "INSERT INTO job_activity (application_id, actor, action, detail, created_at)"
+                    " VALUES (?, ?, 'imported it', '', ?)",
+                    (cursor.lastrowid, actor, stamp),
+                )
             imported += 1
         if not dry_run:
             conn.commit()

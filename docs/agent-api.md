@@ -1,0 +1,192 @@
+# The agent API
+
+How a script on this computer — a job scout, a fit checker, a resume or
+cover-letter writer — reads and changes your Jobby list.
+
+Everything here is the same HTTP API the dashboard uses (the full list is in the
+[README](../README.md#http-api)); this page is the part a script needs, with
+examples.
+
+## Connecting
+
+The server answers on `http://127.0.0.1:8787` while Jobby is open. A script
+proves it runs on this computer with the **agent key**:
+
+```bash
+python3 server.py --agent-key     # prints the key (and makes it the first time)
+cat data/agent-key                # the same key, from the file
+```
+
+Every request sends two headers:
+
+| Header | Value |
+| --- | --- |
+| `Authorization` | `Bearer <the key>` |
+| `X-Jobby-Agent` | a short name for the script, e.g. `job-scout`. It is what the job's timeline shows. Letters, digits, spaces, `.`, `_` and `-`; 40 characters at most. Without it the name is `agent`. |
+
+Use the `/api/v1/` prefix: it is the same API under a name that will keep
+working if the API ever changes shape.
+
+**Profiles.** Without `X-Profile-Id`, requests work on the first profile. Send
+`X-Profile-Id: <id>` to pick another (`GET /api/v1/profiles` lists them). The key
+opens a PIN-locked profile too: it is read from the same folder as the database
+the PIN guards, so the PIN would not stop whoever holds it.
+
+**Keep the key on this computer.** It is a password to your whole list. It is
+made once and kept; to change it, stop Jobby, delete `data/agent-key`, and start
+Jobby again.
+
+A wrong or missing key answers `401`; leaving the key out altogether gets the
+dashboard's checks, which a script cannot pass (`403`).
+
+## What the timeline records
+
+Each change made with the key is written to the job's history, under the
+agent's name, and shows in the drawer's **Timeline**:
+
+| Request | Timeline line |
+| --- | --- |
+| `POST /applications` | *job-scout* saved it to apply (or *added it*, for an application already sent) |
+| `POST /import` | *job-scout* imported it, on each job written |
+| `PATCH /applications/<id>` | *fit-checker* updated: match, fit — only the fields that actually changed; a PATCH that changes nothing writes no line |
+| `POST /applications/<id>/documents` | *writer* attached: cover-letter.pdf |
+| `DELETE /applications/<id>` | *job-scout* moved it to the trash |
+
+`GET /api/v1/applications/<id>` returns the same lines under `"activity"`.
+Changes made in the dashboard are yours and are not logged there.
+
+## Recipes
+
+The examples use Python's standard library so they run anywhere Jobby does.
+
+```python
+import json
+import pathlib
+import urllib.error
+import urllib.request
+
+BASE = "http://127.0.0.1:8787/api/v1"
+KEY = pathlib.Path("data/agent-key").read_text().strip()
+
+
+def call(method, path, payload=None, agent="job-scout"):
+    request = urllib.request.Request(
+        BASE + path,
+        data=None if payload is None else json.dumps(payload).encode("utf-8"),
+        headers={
+            "Authorization": "Bearer " + KEY,
+            "X-Jobby-Agent": agent,
+            "Content-Type": "application/json",
+        },
+        method=method,
+    )
+    try:
+        with urllib.request.urlopen(request) as response:
+            return response.status, json.loads(response.read() or b"null")
+    except urllib.error.HTTPError as error:
+        return error.code, json.loads(error.read() or b"null")
+```
+
+### Save a posting to apply to
+
+```python
+status, job = call("POST", "/applications", {
+    "company": "Siemens AG",
+    "role": "Software Engineer – Test Automation (m/w/d)",
+    "phase": "to_apply",
+    "location": "Erlangen, Germany",
+    "work_mode": "hybrid",              # remote | hybrid | onsite
+    "job_url": "https://jobs.siemens.com/careers/job/563156",
+    "source": "Company site",
+    "deadline": "2027-01-15",           # last day it takes applications, or omit
+    "description": "…the posting's text…",
+})
+```
+
+`201` returns the job. `409` means it is already on the list:
+
+```json
+{"error": "That posting is already on your list",
+ "matches": [{"id": 12, "company": "Siemens", "role": "Software Engineer - Test Automation",
+              "phase": "to_apply", "status": "applied", "applied_on": "", "reason": "url"}]}
+```
+
+`reason` is `"url"` when the link points at the same posting once tracking
+parameters are stripped, and `"name"` when company and role match once legal
+forms (*GmbH*, *AG*), gender notes (*(m/w/d)*) and casing are ignored. Add
+`"force": true` to save a second copy anyway — usually the right move is to
+skip it, or PATCH the job that exists.
+
+### Check a batch before saving it
+
+```python
+status, check = call("POST", "/import", {"applications": postings, "dry_run": True})
+for duplicate in check["duplicates"]:
+    # {"row": 3, "company": …, "role": …, "reason": "url"|"name",
+    #  "existing_id": 12}   — or existing_id None and "existing_row": 1
+    #                          when it repeats an earlier row of the same batch
+    ...
+```
+
+A dry run writes nothing. Send the same body without `dry_run` to save the rows
+that are not duplicates (duplicates are skipped and listed again), or with
+`"force": true` to save every row.
+
+Import rows take the same fields as `POST /applications`, plus what other tools
+call them: `why_it_matches` → `fit_reasons`, `important_missing_requirements` /
+`gaps` → `fit_gaps`, `estimated_match_pct` → `match_pct`, `apply_by` /
+`closing_date` / `valid_through` → `deadline`. A row with no `phase` or `status`
+is saved to apply.
+
+### Record a fit check
+
+```python
+call("PATCH", "/applications/%d" % job_id, {
+    "match_pct": 78,                                   # 0–100, "" clears it
+    "fit_reasons": "- C++17 simulation work\n- Jenkins and Linux daily",
+    "fit_gaps": "- German C1 asked for\n- No AUTOSAR",
+}, agent="fit-checker")
+```
+
+Both texts are up to 10,000 characters. Lines starting with `- ` show as a list
+in the drawer's **Fit** card, and the **first line of `fit_gaps`** shows under the
+role in the *To apply* table — put the gap that matters most first.
+
+### Attach a draft
+
+```python
+import base64
+
+pdf = pathlib.Path("out/siemens-cover-letter.pdf").read_bytes()
+call("POST", "/applications/%d/documents" % job_id, {
+    "kind": "cover_letter",                # resume | cover_letter | other
+    "filename": "siemens-cover-letter.pdf",
+    "content_type": "application/pdf",
+    "data": base64.b64encode(pdf).decode("ascii"),
+}, agent="writer")
+```
+
+Files are limited to 10 MB.
+
+### Read the list
+
+```python
+status, jobs = call("GET", "/applications")              # every job not in the trash
+saved = [job for job in jobs if job["phase"] == "to_apply"]
+status, detail = call("GET", "/applications/%d" % job_id) # + events, documents, activity
+```
+
+Each job carries `company`, `role`, `phase` (`to_apply` | `applied`), `status`
+(`applied` | `screening` | `interview` | `offer` | `rejected` | `withdrawn`),
+`location`, `work_mode`, `job_url`, `source`, `salary`, `description`, `notes`,
+`match_pct`, `fit_reasons`, `fit_gaps`, `deadline`, `applied_on`,
+`next_step`, `next_step_on`, `created_at` and `updated_at`.
+
+### Mark one as applied
+
+```python
+call("PATCH", "/applications/%d" % job_id, {"phase": "applied"})  # applied_on defaults to today
+```
+
+Only do this once the application has really been sent: it starts the job's
+place in the pipeline, the goals and the streak.

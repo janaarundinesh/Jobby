@@ -39,7 +39,10 @@ export async function openDrawer(id) {
   try {
     const payload = await api("/api/applications/" + id);
     if (state.drawerId !== id) return;
-    state.drawerEvents = payload.events || [];
+    // Stage changes and what scripts did, as one history in the order it happened.
+    state.drawerEvents = (payload.events || [])
+      .concat((payload.activity || []).map((entry) => Object.assign({ kind: "activity" }, entry)))
+      .sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0));
     state.drawerDocuments = payload.documents || [];
     if (payload.application) {
       const index = state.apps.findIndex((item) => item.id === payload.application.id);
@@ -91,6 +94,15 @@ export function drawerHTML(app, events, documents) {
         .slice()
         .reverse()
         .map((event) => {
+          if (event.kind === "activity") {
+            return (
+              '<div class="timeline-item is-agent">' +
+              '<div class="timeline-label"><span class="agent-chip">' + esc(event.actor) + "</span> " +
+              esc(event.action) + (event.detail ? ": " + esc(event.detail) : "") + "</div>" +
+              '<div class="timeline-meta">' + esc(formatTimestamp(event.created_at)) + "</div>" +
+              "</div>"
+            );
+          }
           let label;
           if (event.from_status) label = STATUS_LABEL[event.from_status] + " → " + STATUS_LABEL[event.to_status];
           else label = saved ? "Saved to apply" : "Added as " + STATUS_LABEL[event.to_status];

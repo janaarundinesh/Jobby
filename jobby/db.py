@@ -105,6 +105,17 @@ CREATE TABLE IF NOT EXISTS resume_files (
     uploaded_at  TEXT NOT NULL
 );
 
+/* What a script did to a job, for the job's timeline. Only requests made with
+   the agent key are written here; the dashboard's own edits are the user's. */
+CREATE TABLE IF NOT EXISTS job_activity (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    application_id INTEGER NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
+    actor          TEXT NOT NULL,
+    action         TEXT NOT NULL,
+    detail         TEXT NOT NULL DEFAULT '',
+    created_at     TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS settings (
     profile_id INTEGER NOT NULL DEFAULT 1,
     key        TEXT NOT NULL,
@@ -128,6 +139,7 @@ CREATE INDEX IF NOT EXISTS idx_resumes_profile ON resumes(profile_id);
 CREATE INDEX IF NOT EXISTS idx_resumes_app ON resumes(application_id);
 CREATE INDEX IF NOT EXISTS idx_resume_files ON resume_files(resume_id);
 CREATE INDEX IF NOT EXISTS idx_sent_profile ON sent_log(profile_id, sent_on);
+CREATE INDEX IF NOT EXISTS idx_activity_app ON job_activity(application_id);
 """
 
 
@@ -465,6 +477,23 @@ def migration_6(conn):
 
 
 
+def migration_7(conn):
+    """Scripts working on the list leave a trail on each job they change."""
+    # SCHEMA already creates the table on every start; the step records when a
+    # database first had it.
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS job_activity ("
+        " id INTEGER PRIMARY KEY AUTOINCREMENT,"
+        " application_id INTEGER NOT NULL REFERENCES applications(id) ON DELETE CASCADE,"
+        " actor TEXT NOT NULL,"
+        " action TEXT NOT NULL,"
+        " detail TEXT NOT NULL DEFAULT '',"
+        " created_at TEXT NOT NULL)"
+    )
+
+
+
+
 # Every change to the shape of the database, in the order it happened, with the
 # version that records it. A database keeps the versions it has already run, so
 # each step happens once. The steps also check what they change, because a
@@ -477,6 +506,7 @@ MIGRATIONS = [
     (4, "goals belong to a profile", migration_4),
     (5, "fit reasons and gaps leave the notes", migration_5),
     (6, "postings carry an apply-by date", migration_6),
+    (7, "agents leave a trail on the jobs they change", migration_7),
 ]
 
 

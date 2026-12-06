@@ -259,8 +259,6 @@ def test_an_import_finds_a_posting_by_its_link(page):
 
 def test_to_apply_puts_the_best_fits_first(page):
     """The saved list is a queue: best match on top, its gap and deadline beside it."""
-    import datetime
-
     soon = (datetime.date.today() + datetime.timedelta(days=2)).isoformat()
     payload = json.dumps(
         [
@@ -2087,3 +2085,36 @@ def test_a_json_file_shaped_differently_is_read_or_explained(page):
     assert "no list of jobs" in shapes["nothing"]["message"]
     assert shapes["mixed"]["companies"] == ["N"]
     assert shapes["mixed"]["skipped"] == 2
+
+
+def test_a_change_an_agent_made_shows_in_the_timeline(page, server_url):
+    import urllib.request
+
+    import server
+    from jobby.agents import ensure_agent_key
+
+    key = ensure_agent_key(server.Handler.db_path)
+
+    def agent(method, path, payload):
+        request = urllib.request.Request(
+            server_url + path,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Authorization": "Bearer " + key,
+                "X-Jobby-Agent": "fit-checker",
+                "Content-Type": "application/json",
+            },
+            method=method,
+        )
+        with urllib.request.urlopen(request) as response:
+            return json.loads(response.read())
+
+    job = agent("POST", "/api/v1/applications", {"company": "Bosch", "role": "Engineer", "phase": "to_apply"})
+    agent("PATCH", "/api/v1/applications/%d" % job["id"], {"match_pct": 77, "fit_reasons": "- C++"})
+
+    enter_profile(page)
+    page.click('[data-tab="to_apply"]')
+    page.locator("#toapply-table-body tr", has_text="Bosch").click()
+    page.wait_for_selector("#drawer .timeline-item.is-agent")
+    timeline = page.locator("#drawer .timeline").inner_text()
+    assert "fit-checker updated: match, fit" in " ".join(timeline.split())

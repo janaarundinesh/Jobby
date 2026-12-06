@@ -215,7 +215,7 @@ Click any row or card. The drawer holds the whole application:
 | **Job description** | The posting's text, kept with the job so it is there after the advert goes down. |
 | **Documents** | Resume, cover letter and other files — see below. |
 | **Personal notes** | Anything you want to remember; the search box reads them. |
-| **Timeline** | Every stage change, oldest first. |
+| **Timeline** | Every stage change, newest first, and every change a script made with the [agent key](docs/agent-api.md), under its name. |
 
 #### Documents
 
@@ -444,6 +444,7 @@ readable translucent tints instead of flat colour.
 | Where | What |
 | --- | --- |
 | `data/tracker.db` | The database (SQLite, WAL mode): jobs, stages, notes, profiles, goals, resumes. |
+| `data/agent-key` | The key scripts on this computer use to call the API ([agent API](docs/agent-api.md)). Readable by your user only; delete it to make a new one. |
 | `data/uploads/<job id>/` | A job's documents. |
 | `data/uploads/resume-<id>/` | A resume's support files. |
 | `data/backups/` | The newest 14 daily snapshots, `tracker-YYYY-MM-DD.db`. |
@@ -506,11 +507,15 @@ python3 server.py --port 8080 --open
 | `--db` | `data/tracker.db` | SQLite database file |
 | `--open` | off | Open the dashboard in your default browser |
 | `--exit-when-idle` | off | Stop once no request has arrived for `SECONDS`; the app passes `120` |
+| `--agent-key` | — | Print the key scripts on this computer use to call the API (made the first time), and exit |
 
 ## HTTP API
 
 Everything the dashboard does is a JSON call against the local server, so you
-can script it. Every endpoint except `/api/profiles`, `/api/session`,
+can script it. **A script calls it with the agent key** — `Authorization: Bearer
+<key from data/agent-key>` plus `X-Jobby-Agent: <its name>`, under `/api/v1/` —
+and the changes it makes appear in each job's timeline under that name: see
+[docs/agent-api.md](docs/agent-api.md) for the details and recipes. Every endpoint except `/api/profiles`, `/api/session`,
 `/api/backup`, `/api/backups` and `/api/health` works on one profile: send `X-Profile-Id: <id>`
 to pick it (without the header the first profile is used). For a PIN-protected
 profile also send `X-Profile-Token` with the token from `/unlock`, otherwise the
