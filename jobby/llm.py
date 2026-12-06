@@ -50,7 +50,17 @@ def find_claude():
     return ""
 
 
+_versions: dict = {}
+
+
 def claude_version(path):
+    """The installed version, asked once per path (it takes a second to start)."""
+    if path not in _versions:
+        _versions[path] = _ask_version(path)
+    return _versions[path]
+
+
+def _ask_version(path):
     try:
         result = subprocess.run(
             [path, "--version"], capture_output=True, text=True, timeout=20

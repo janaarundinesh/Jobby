@@ -19,6 +19,7 @@ from jobby.agents import agent_key_matches, changed_fields, clean_agent_name, en
 from jobby.applications import clean_create, clean_patch, create_application, duplicate_jobs, get_application, get_settings, import_applications, list_applications, purge_application, purge_trash, restore_application, save_settings, soft_delete_application, update_application
 from jobby.auth import create_profile, default_profile_id, delete_profile, get_profile, list_profiles, revoke_tokens, set_profile_pin, token_is_valid, unlock_profile, update_profile
 from jobby import runner
+from jobby.keeper import digest
 from jobby.crew import add_queue_item, crew_overview, decide_queue_item, get_candidate, list_queue, list_runs, save_candidate, start_run, update_run
 from jobby.config import API_TOKEN, ApiError, CONTENT_TYPES, DEFAULT_DB, LOOPBACK_HOSTS, MAX_BODY, PUBLIC_DIR, content_security_policy, host_name
 from jobby.db import backup_database, build_backup_archive, connect, init_db, list_backups, restore_backup, sent_counts
@@ -397,6 +398,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise ApiError(405, "Method not allowed")
             overview = crew_overview(self.db_path, profile_id)
             overview["running"] = runner.is_running(self.db_path, profile_id)
+            overview["digest"] = digest(self.db_path, profile_id)
             return self.send_json(overview)
         if parts[0] == "agents" and len(parts) == 3 and parts[2] == "run":
             # Start an agent from the Agents tab. It works in the background;

@@ -4537,3 +4537,5 @@ html[data-glass="solid"] .ambient::after { animation: none !important; }
 .crew-toggle { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 12.5px; color: var(--text-dim); }
 .crew-toggle input { accent-color: var(--accent); }
 .crew-toggle-field { align-self: end; margin-bottom: 10px; }
+.crew-digest li { font-size: 13px; line-height: 1.5; padding: 3px 0; }
+.crew-digest .link-btn { font-size: 13px; }

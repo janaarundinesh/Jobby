@@ -236,3 +236,10 @@ from the Agents tab (**Find jobs now**, **Check fit**) or with
   overstated. A failed draft goes back with the notes, up to three rounds. The
   resume appears in the LaTeX editor under the job, the cover letter and the
   review are attached to the job, and a "draft" item waits for you.
+- **keeper** (`jobby/keeper.py`) runs once a day (or **Tidy list**). It opens
+  the link of each job you saved to apply, at most once a week per job and with
+  no AI, and moves it to the Trash when the page answers 404 or 410, says the
+  job is no longer available, or its apply-by date has passed. A link that
+  only fails to load is left alone. The Overview's **Agents today** panel shows
+  its digest: strong fits and drafts waiting, jobs found today, postings moved
+  to the Trash, and saved jobs closing within three days.

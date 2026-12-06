@@ -3,6 +3,7 @@
 
 import { $, $$, api, esc, formatTimestamp, state, toast } from "./core.js";
 import { openDrawer } from "./drawer.js";
+import { setTab } from "./workspace.js";
 
 
 const LEVELS = [
@@ -58,15 +59,45 @@ export function renderCrewPanel() {
   const showing = state.tab === "agents";
   const panel = $("#panel-agents");
   if (panel) panel.hidden = !showing;
+  if (state.tab === "overview") {
+    if (crew.loadedFor !== state.profileId) loadCrew();
+    else drawDigest();
+    return;
+  }
   if (!showing) return;
   if (crew.loadedFor !== state.profileId) loadCrew();
   else drawCrew();
 }
 
 
+const LABELS = { "job-scout": "Find jobs now", "fit-checker": "Check fit", keeper: "Tidy list", writer: "Write" };
+
+
+function drawDigest() {
+  const list = $("#agents-digest");
+  const data = crew.overview;
+  if (!list || !data || !data.digest) return;
+  const d = data.digest;
+  const plural = (count, word) => count + " " + word + (count === 1 ? "" : "s");
+  const rows = [];
+  if (d.fits_waiting) rows.push(`<li><strong>${plural(d.fits_waiting, "strong fit")}</strong> waiting for your approval</li>`);
+  if (d.drafts_waiting) rows.push(`<li><strong>${plural(d.drafts_waiting, "draft")}</strong> ready for your check</li>`);
+  rows.push(`<li>${d.found_today ? plural(d.found_today, "new job") + " found today" : "No new jobs found yet today"}</li>`);
+  if (d.trashed_today) rows.push(`<li>${plural(d.trashed_today, "weak or closed posting")} moved to Trash today</li>`);
+  d.closing_soon.forEach((job) => {
+    rows.push(`<li><button type="button" class="link-btn" data-crew-open="${job.id}">${esc(job.company)}: ${esc(job.role)}</button> closes ${esc(job.deadline)}</li>`);
+  });
+  if (!data.ai.available && data.engine.provider !== "off") {
+    rows.push(`<li class="crew-empty">${esc(data.ai.message)}</li>`);
+  }
+  list.innerHTML = rows.join("");
+}
+
+
 function drawCrew() {
   const data = crew.overview;
   if (!data) return;
+  drawDigest();
   const badge = $("#count-agents");
   if (badge) {
     badge.textContent = data.queue.length;
@@ -77,8 +108,7 @@ function drawCrew() {
   $$("[data-crew-run]").forEach((button) => {
     const busy = running.includes(button.dataset.crewRun);
     button.disabled = busy || (button.dataset.crewRun === "job-scout" && running.length > 0);
-    if (busy) button.textContent = "Working…";
-    else button.textContent = button.dataset.crewRun === "job-scout" ? "Find jobs now" : "Check fit";
+    button.textContent = busy ? "Working…" : LABELS[button.dataset.crewRun];
   });
   pollWhileRunning();
 
@@ -231,7 +261,7 @@ function pollWhileRunning() {
   clearTimeout(pollTimer);
   if (!crew.overview || !crew.overview.running || !crew.overview.running.length) return;
   pollTimer = setTimeout(async () => {
-    if (state.tab !== "agents") return;
+    if (state.tab !== "agents" && state.tab !== "overview") return;
     try {
       crew.overview = await api("/api/crew");
       drawCrew();
@@ -246,7 +276,7 @@ function pollWhileRunning() {
 async function runAgent(name) {
   try {
     await api("/api/crew/agents/" + name + "/run", { method: "POST" });
-    toast(name === "job-scout" ? "Looking for new jobs…" : "Checking fit…");
+    toast({ "job-scout": "Looking for new jobs…", "fit-checker": "Checking fit…", keeper: "Checking saved postings…" }[name] || "Started");
     crew.overview = await api("/api/crew");
     drawCrew();
   } catch (error) {
@@ -263,6 +293,11 @@ export function bindCrewEvents() {
   });
   ["#crew-provider", "#crew-model", "#crew-daily", "#crew-auto"].forEach((selector) => {
     $(selector).addEventListener("change", saveEngine);
+  });
+  $("#digest-open-agents").addEventListener("click", () => setTab("agents"));
+  $("#agents-digest").addEventListener("click", (event) => {
+    const open = event.target.closest("[data-crew-open]");
+    if (open) openDrawer(Number(open.dataset.crewOpen));
   });
   $("#crew-queue").addEventListener("click", (event) => {
     const open = event.target.closest("[data-crew-open]");

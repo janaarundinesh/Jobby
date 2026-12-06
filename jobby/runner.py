@@ -26,10 +26,10 @@ from jobby.documents import save_document
 from jobby.fit import check_fit
 from jobby.llm import LlmError, ask_json
 from jobby.resumes import create_resume
-from jobby import scout, writer
+from jobby import keeper, scout, writer
 
 
-AGENTS = ["job-scout", "fit-checker", "writer"]
+AGENTS = ["job-scout", "fit-checker", "writer", "keeper"]
 
 MAX_NEW = 20          # postings the scout saves in one run
 MAX_DETAILS = 60      # Arbeitsagentur postings it reads in full
@@ -70,9 +70,9 @@ def start(db_path, profile_id, name, sources=None, ask=ask_json, background=True
             return None
         _running.add(key)
     summary = {"job-scout": "Looking for new jobs", "fit-checker": "Checking fit",
-               "writer": "Writing documents"}[name]
+               "writer": "Writing documents", "keeper": "Checking saved postings"}[name]
     run = start_run(db_path, profile_id, name, summary)
-    target = {"job-scout": run_scout, "fit-checker": run_fit, "writer": run_writer}[name]
+    target = {"job-scout": run_scout, "fit-checker": run_fit, "writer": run_writer, "keeper": run_keeper}[name]
 
     def work():
         try:
@@ -387,14 +387,31 @@ def run_writer(db_path, profile_id, run, sources=None, ask=ask_json):
         run.finish("The writer stopped: %s" % error, ok=False)
 
 
+# -- the dashboard keeper ------------------------------------------------------------
+
+def run_keeper(db_path, profile_id, run, sources=None, ask=ask_json):
+    try:
+        options = {}
+        if sources and "fetch_html" in sources:
+            options["fetch_html"] = sources["fetch_html"]
+        if sources and "fetch" in sources:
+            options["fetch_json"] = sources["fetch"]
+        keeper.run_keeper(db_path, profile_id, run, **options)
+    except Exception as error:
+        run.log("Stopped: %r" % (error,))
+        run.finish("The keeper stopped: %s" % error, ok=False)
+
+
 # -- the daily run ------------------------------------------------------------------
 
-def due_for_daily(db_path, profile_id, now=None):
+def due_for_daily(db_path, profile_id, now=None, agent="job-scout"):
     candidate = get_candidate(db_path, profile_id)
-    if not candidate["engine"].get("auto_daily") or not candidate["conditions"].get("roles"):
+    if not candidate["engine"].get("auto_daily"):
         return False
-    for run in list_runs(db_path, profile_id, limit=50):
-        if run["agent"] == "job-scout":
+    if agent == "job-scout" and not candidate["conditions"].get("roles"):
+        return False
+    for run in list_runs(db_path, profile_id, limit=200):
+        if run["agent"] == agent:
             started = calendar.timegm(time.strptime(run["started_at"][:19], "%Y-%m-%dT%H:%M:%S"))
             return (now or time.time()) - started >= AUTO_EVERY
     return True
@@ -406,6 +423,8 @@ def daily_loop(db_path, profile_ids, delay=90, every=30 * 60, sleep=time.sleep):
     while True:
         for profile_id in profile_ids():
             try:
+                if due_for_daily(db_path, profile_id, agent="keeper"):
+                    start(db_path, profile_id, "keeper", background=False)
                 if due_for_daily(db_path, profile_id):
                     start(db_path, profile_id, "job-scout")
                 elif (jobs_to_write(db_path, profile_id) and not is_running(db_path, profile_id)

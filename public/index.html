@@ -203,6 +203,14 @@
         <div class="chart" id="weekly-chart"></div>
       </section>
 
+      <section class="panel" aria-labelledby="agents-digest-title">
+        <header class="panel-head">
+          <h2 id="agents-digest-title">Agents today</h2>
+          <button type="button" class="panel-link" id="digest-open-agents">Open Agents</button>
+        </header>
+        <ul class="follow-list crew-digest" id="agents-digest"></ul>
+      </section>
+
       <section class="panel" aria-labelledby="follow-title">
         <header class="panel-head">
           <h2 id="follow-title">Follow-ups</h2>
@@ -441,6 +449,7 @@
       </div>
       <div class="crew-run-buttons">
         <button type="button" class="btn btn-ghost" id="crew-refresh">Refresh</button>
+        <button type="button" class="btn btn-ghost" id="crew-run-keeper" data-crew-run="keeper">Tidy list</button>
         <button type="button" class="btn btn-ghost" id="crew-run-fit" data-crew-run="fit-checker">Check fit</button>
         <button type="button" class="btn btn-primary" id="crew-run-scout" data-crew-run="job-scout">Find jobs now</button>
       </div>
