@@ -419,10 +419,10 @@ def test_import_without_a_status_saves_to_apply(api):
     assert job["status"] == "applied"
     assert job["applied_on"] == ""
     assert job["match_pct"] == 72
-    assert job["notes"] == (
-        "Why it matches:\nJunior C/C++ simulation role; thesis in C++17.\n\n"
-        "Important missing requirements:\nNo avionics or real-time C experience."
-    )
+    # The analysis gets fields of its own rather than crowding the notes.
+    assert job["notes"] == ""
+    assert job["fit_reasons"] == "Junior C/C++ simulation role; thesis in C++17."
+    assert job["fit_gaps"] == "No avionics or real-time C experience."
     # Everything else about the posting is kept as before.
     assert job["description"].startswith("Develop C/C++ simulation models")
     assert job["location"] == "Manching, Bavaria, Germany"
@@ -582,8 +582,9 @@ def test_import_keeps_rows_that_name_a_stage_applied(api):
     # An unreadable estimate is dropped rather than failing the row.
     assert jobs["No estimate"]["match_pct"] is None
     assert jobs["No estimate"]["phase"] == "to_apply"
-    # Notes the file wrote are kept, with the analysis appended under a heading.
-    assert jobs["Own notes"]["notes"] == "Referred by Priya\n\nWhy it matches:\n- C++\n- Python"
+    # Notes the file wrote are kept as written; the analysis goes beside them.
+    assert jobs["Own notes"]["notes"] == "Referred by Priya"
+    assert jobs["Own notes"]["fit_reasons"] == "- C++\n- Python"
 
 
 def test_match_pct_is_validated_and_can_be_cleared(api):
@@ -1703,3 +1704,39 @@ def test_a_snapshot_name_this_app_did_not_make_is_refused(api):
     assert api.post("/api/backups/tracker.db/restore", {}).status == 400
     # A name of ours that is no longer on disk.
     assert api.post("/api/backups/tracker-1999-01-01.db/restore", {}).status == 404
+
+
+def test_fit_reasons_and_gaps_are_fields_of_their_own(api):
+    created = api.post(
+        "/api/applications",
+        {
+            "company": "Siemens",
+            "role": "Software Engineer",
+            "phase": "to_apply",
+            "fit_reasons": "C++ and Python; test automation",
+            "fit_gaps": "German C1",
+        },
+    )
+    assert created.status == 201
+    assert created.data["fit_reasons"] == "C++ and Python; test automation"
+    assert created.data["fit_gaps"] == "German C1"
+    assert created.data["notes"] == ""
+    path = "/api/applications/%d" % created.data["id"]
+
+    # An agent can write either one alone, and clear it again.
+    updated = api.patch(path, {"fit_gaps": "German C1\nAUTOSAR"})
+    assert updated.status == 200
+    assert updated.data["fit_gaps"] == "German C1\nAUTOSAR"
+    assert updated.data["fit_reasons"] == "C++ and Python; test automation"
+    assert api.patch(path, {"fit_reasons": ""}).data["fit_reasons"] == ""
+
+    # Jobs made without them report empty text, not null.
+    assert api.create(company="Bare")["fit_gaps"] == ""
+
+
+def test_fit_text_has_a_limit(api):
+    response = api.post(
+        "/api/applications",
+        {"company": "Acme", "role": "Engineer", "fit_reasons": "x" * 10001},
+    )
+    assert response.status == 400

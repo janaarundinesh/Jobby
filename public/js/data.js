@@ -104,7 +104,7 @@ export function visibleApps(phase) {
     if (source && app.source !== source) return false;
     if (!inMatchBand(match, app)) return false;
     if (!query) return true;
-    return [app.company, app.role, app.location, app.source, app.notes, app.description, app.next_step, app.contact_name]
+    return [app.company, app.role, app.location, app.source, app.notes, app.description, app.fit_reasons, app.fit_gaps, app.next_step, app.contact_name]
       .join(" ")
       .toLowerCase()
       .includes(query);

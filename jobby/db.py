@@ -47,6 +47,8 @@ CREATE TABLE IF NOT EXISTS applications (
     next_step_on  TEXT,
     notes         TEXT NOT NULL DEFAULT '',
     match_pct     INTEGER,
+    fit_reasons   TEXT NOT NULL DEFAULT '',
+    fit_gaps      TEXT NOT NULL DEFAULT '',
     reviewed_at   TEXT,
     deleted_at    TEXT,
     created_at    TEXT NOT NULL,
@@ -390,6 +392,71 @@ def migration_4(conn):
 
 
 
+# The headings an import used to fold a job's fit analysis into its notes under,
+# before the analysis had columns of its own.
+FIT_NOTE_HEADINGS = {
+    "Why it matches:": "fit_reasons",
+    "Important missing requirements:": "fit_gaps",
+}
+
+
+def split_fit_notes(notes):
+    """Take the fit analysis an older import wrote into the notes back out.
+
+    Returns the notes without those sections, and the text of each section by
+    the column it belongs in. A heading counts only at the start of the notes
+    or of a paragraph, so a sentence that happens to say "Why it matches:" in
+    the middle of a paragraph stays where the user wrote it.
+    """
+    pattern = re.compile(
+        r"(?:^|\n\n)(%s)[ \t]*\n"
+        % "|".join(re.escape(heading) for heading in FIT_NOTE_HEADINGS)
+    )
+    matches = list(pattern.finditer(notes or ""))
+    if not matches:
+        return notes or "", {}
+    sections: dict = {}
+    for index, match in enumerate(matches):
+        end = matches[index + 1].start() if index + 1 < len(matches) else len(notes)
+        text = notes[match.end():end].strip()
+        column = FIT_NOTE_HEADINGS[match.group(1)]
+        if text:
+            sections[column] = (sections[column] + "\n" + text) if column in sections else text
+    return notes[: matches[0].start()].strip(), sections
+
+
+def migration_5(conn):
+    """A job's fit analysis got columns of its own instead of living in the notes."""
+    add_column(conn, "applications", "fit_reasons", "TEXT NOT NULL DEFAULT ''")
+    add_column(conn, "applications", "fit_gaps", "TEXT NOT NULL DEFAULT ''")
+    if "notes" not in table_columns(conn, "applications"):
+        return
+    rows = conn.execute(
+        "SELECT id, notes, fit_reasons, fit_gaps FROM applications"
+        " WHERE notes LIKE '%Why it matches:%'"
+        " OR notes LIKE '%Important missing requirements:%'"
+    ).fetchall()
+    for row in rows:
+        notes, sections = split_fit_notes(row["notes"])
+        if not sections:
+            continue
+        # A column that already holds something is left alone, and so is the
+        # section that would have gone there: nothing is lost either way.
+        if any(row[column] for column in sections):
+            continue
+        conn.execute(
+            "UPDATE applications SET notes = ?, fit_reasons = ?, fit_gaps = ? WHERE id = ?",
+            (
+                notes,
+                sections.get("fit_reasons", ""),
+                sections.get("fit_gaps", ""),
+                row["id"],
+            ),
+        )
+
+
+
+
 # Every change to the shape of the database, in the order it happened, with the
 # version that records it. A database keeps the versions it has already run, so
 # each step happens once. The steps also check what they change, because a
@@ -400,6 +467,7 @@ MIGRATIONS = [
     (2, "jobs belong to a profile", migration_2),
     (3, "profiles carry a PIN", migration_3),
     (4, "goals belong to a profile", migration_4),
+    (5, "fit reasons and gaps leave the notes", migration_5),
 ]
 
 

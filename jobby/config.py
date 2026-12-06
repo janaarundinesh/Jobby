@@ -76,6 +76,8 @@ TEXT_LIMITS = {
     "next_step": 300,
     "notes": 20000,
     "description": 20000,
+    "fit_reasons": 10000,
+    "fit_gaps": 10000,
 }
 
 

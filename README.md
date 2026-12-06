@@ -205,6 +205,7 @@ Click any row or card. The drawer holds the whole application:
 | --- | --- |
 | **Stage** | Change it, or set a next step and its date. |
 | **Details** | Applied on, resume match, location type, source, salary, contact, posting link. |
+| **Fit** | *Why it fits* beside the *Gaps*: what in your background matches the posting and what it asks for that you are missing. Lines starting with `- ` show as a list. Fill it in with **Edit**, or let an import or a tool write it. |
 | **Job description** | The posting's text, kept with the job so it is there after the advert goes down. |
 | **Documents** | Resume, cover letter and other files — see below. |
 | **Personal notes** | Anything you want to remember; the search box reads them. |
@@ -293,7 +294,7 @@ Nothing is emptied automatically.
 
 ### Search, filters and sorting
 
-- **Search** reads company, role, location, source, description and notes. `/` focuses it.
+- **Search** reads company, role, location, source, description, the fit text and notes. `/` focuses it.
 - **Filters** narrow by stage, location type, source and resume match. Stage matters only for Applied; the rest apply on every tab and to the board as well as the table.
 - **Sorting** — click a table header, or focus it and press `Enter`. Dates sort newest first and **Match** sorts highest first, so one click shows your best-fitting saved jobs at the top. Jobs with no estimate always sit at the bottom rather than pretending to be a 0% match; the sorted column reports `aria-sort`.
 - **The link column** holds one small icon button per row — a box with an arrow leaving it — instead of a wall of URLs, hovering to say *Open position* and where it goes. A job with no link shows `—`. A value that is not a web address stays visible as saved, dim and unlinked, rather than becoming a link that goes nowhere.
@@ -313,7 +314,7 @@ Company,Role,Phase,Status,Applied On,Location,Work Mode,Source,Salary,Match %,Jo
 - Statuses are normalized (`phone screen` → screening, `offer` → offer, `rejected`/`declined` → rejected), as are work modes and dates (`YYYY-MM-DD`, `MM/DD/YYYY`, `DD/MM/YYYY` when the first number is over 12).
 - **A row with no status and no phase was never sent**, so it lands in *To apply* with no applied date. Name a stage (even `Rejected`) when the file really does describe applications you made.
 - JSON accepts an array of objects or `{ "applications": [ … ] }` with the same aliases.
-- **A file from a job-search tool carries more than the posting.** `estimated_match_pct` becomes the job's **Resume match**, and `why_it_matches` / `important_missing_requirements` are written into its **notes** under those headings. `match`, `match_percentage`, `match_score` and `resume_match` also count as the match; `missing_requirements` and `gaps` as the gaps. Anything else (`rank`, `employment_type`, …) is ignored.
+- **A file from a job-search tool carries more than the posting.** `estimated_match_pct` becomes the job's **Resume match**, `why_it_matches` its **Why it fits** and `important_missing_requirements` its **Gaps** — the job's `fit_reasons` and `fit_gaps` fields. `match`, `match_percentage`, `match_score` and `resume_match` also count as the match; `why_it_fits` and `match_reasons` as the reasons; `missing_requirements` and `gaps` as the gaps. A list becomes `- ` lines. Your own `notes` stay as written. Anything else (`rank`, `employment_type`, …) is ignored.
 - A row that cannot be used — no company or no role — is named in the import message with the reason, instead of a bare count.
 - **A JSON file is read from more shapes than the one it writes.** An array of jobs, an object holding them under `applications`, `jobs`, `items`, `data`, `results` or `rows`, a single job on its own, and one job per line all import. A field whose value is a nested object is left out rather than stored as `[object Object]`, and a file that cannot be read at all says what was wrong — invalid JSON, no list of jobs, or entries without a company and a role.
 
@@ -322,7 +323,7 @@ Company,Role,Phase,Status,Applied On,Location,Work Mode,Source,Salary,Match %,Jo
 | Row | What it demonstrates |
 | --- | --- |
 | 1 | The minimum — company and role, no stage — which lands in *To apply* |
-| 2 | A saved posting with `match_pct`, a description, and `why_it_matches` / `important_missing_requirements` arriving in the notes |
+| 2 | A saved posting with `match_pct`, a description, and `why_it_matches` / `important_missing_requirements` arriving as its fit |
 | 3 | An application with a date, a contact, a follow-up date and a salary |
 | 4 | A later stage (`interview`) with its next step |
 | 5 | `status` alone naming a rejection, so the row counts as an application you made |
@@ -430,7 +431,7 @@ readable translucent tints instead of flat colour.
 - **Automatic snapshots** — the first start each day copies the database with SQLite's own backup, so the copy is consistent while the app is open.
 - **Download a backup** — **Settings → Backup → Download backup (.zip)** saves the database together with every uploaded document and resume file, built from a fresh snapshot.
 - **Restore a snapshot** — the same panel lists the daily copies, with **Restore** beside each. It asks first, then puts the database back to that morning and keeps what was there as a snapshot of its own (named `…before-restore.db`), so the restore can be undone the same way. Uploaded files are not part of the daily snapshot, so the files on disk are left exactly as they were.
-- **Export** — **Export ▾** writes every job as JSON or CSV, including phase, description, notes and the match.
+- **Export** — **Export ▾** writes every job as JSON or CSV, including phase, description, notes, the match and its fit.
 - **Nothing is uploaded.** The only network traffic the app makes on its own is fetching a posting you paste, and downloading Tectonic if you ask for it.
 - **The local API is fenced in.** Every call must carry a loopback `Host` header (DNS rebinding), writes must come from the same origin (no cross-site posts), and every call except the health probe needs the session token from `/api/session`, which only the dashboard's origin can read. A locked profile additionally needs its unlock token, and its files are fetched with signed requests rather than plain URLs.
 
@@ -500,8 +501,9 @@ GET    /api/applications/<id>                 one job + status events + document
 POST   /api/applications                      create; answers 409 with {"matches": [...]} when that
                                               company and role are already on the list, unless
                                               {"force": true} adds a second copy
-PATCH  /api/applications/<id>                 partial update (phase, status, description, match_pct, …);
-                                              match_pct is 0–100, "" clears it
+PATCH  /api/applications/<id>                 partial update (phase, status, description, match_pct,
+                                              fit_reasons, fit_gaps, …); match_pct is 0–100, "" clears it;
+                                              fit_reasons and fit_gaps are text up to 10,000 characters
                                               { "mark_reviewed": true } records a review
 DELETE /api/applications/<id>                 move job to trash (soft delete)
 DELETE /api/applications/<id>?permanent=1     permanently delete a trashed job + files
@@ -589,7 +591,7 @@ python3 -m pytest -q                    # API suite
 RUN_E2E=1 python3 -m pytest tests/e2e   # browser suite
 ```
 
-- **API suite** — over a hundred tests: creating and validating jobs, stage changes and their timeline events, review marks, the trash flow, document upload and inline preview with byte ranges and content-type safety, goals, imports (including the to-apply default, the notes a file folds in and the match estimate), profiles and their isolation, the PIN lock, the wait after repeated misses and unlock tokens, resumes and tailored copies, the local-only guards (foreign `Origin`, missing token, foreign `Host`, the `Content-Security-Policy` the page is served with), and the daily backup, restoring one of its snapshots and the pruning.
+- **API suite** — over a hundred tests: creating and validating jobs, stage changes and their timeline events, review marks, the trash flow, document upload and inline preview with byte ranges and content-type safety, goals, imports (including the to-apply default, the fit analysis a file carries and the match estimate), moving older imports' fit analysis out of the notes, profiles and their isolation, the PIN lock, the wait after repeated misses and unlock tokens, resumes and tailored copies, the local-only guards (foreign `Origin`, missing token, foreign `Host`, the `Content-Security-Policy` the page is served with), and the daily backup, restoring one of its snapshots and the pruning.
 - **Lint and types** — `ruff check .` and `mypy` hold the package to one standard, and the API suite reports coverage with `pytest --cov`. All three read `pyproject.toml`, which also records the 3.9 floor.
 - **Browser suite** — drives Chromium with Playwright: the picker, adding a job and opening its drawer, the settings walk, goals, a real backup zip, one notification a day, the dialog focus trap and keyboard sorting, a locked profile's documents and `\includegraphics` picture, previews that cannot load offering **Try again**, match bands, links in the tables, the server pill turning red and green again, and the app installing and opening offline.
 - **Launcher suite** — drives the launch scripts with stand-in tools: a crashing `python3` for the restart loop, a `swiftc` stub for the window build, and `cscript` for the Windows script in CI.

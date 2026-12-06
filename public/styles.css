@@ -4332,3 +4332,41 @@ kbd {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* A job's fit: why it matches beside what it asks for that is missing. */
+.fit-card {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.fit-col {
+  padding: 11px 13px 12px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-dim);
+  background-color: var(--lg-fill-strong);
+  border: 1px solid var(--lg-edge);
+  border-top: 2px solid var(--fit-edge);
+  border-radius: 14px;
+  box-shadow: inset 0 1px 0 var(--lg-edge-top);
+  word-break: break-word;
+}
+.fit-col.is-reasons { --fit-edge: color-mix(in srgb, var(--st-offer) 70%, transparent); }
+.fit-col.is-gaps { --fit-edge: color-mix(in srgb, var(--st-interview) 70%, transparent); }
+.fit-col h4 {
+  margin: 0 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+.fit-text { max-height: 200px; overflow-y: auto; overscroll-behavior: contain; }
+.fit-text p { margin: 0 0 6px; }
+.fit-text ul { margin: 0 0 6px; padding-left: 17px; }
+.fit-text li { margin: 0 0 3px; }
+.fit-text > :last-child { margin-bottom: 0; }
+.fit-none { margin: 0; color: var(--text-faint); font-style: italic; }
+@media (max-width: 560px) {
+  .fit-card { grid-template-columns: 1fr; }
+}

@@ -264,14 +264,17 @@ def test_importing_postings_without_a_status_saves_them_to_apply(page):
     detail = page.locator("#drawer").inner_text()
     assert "Resume match" in detail
     assert "72%" in detail
-    notes = page.input_value("#drawer-notes")
-    assert "Why it matches:\nJunior C/C++ simulation role" in notes
-    assert "Important missing requirements:\nNo avionics or real-time C experience." in notes
+    # The analysis shows as the job's fit, not inside the personal notes.
+    assert page.input_value("#drawer-notes") == ""
+    fit = page.locator("#drawer .fit-card")
+    assert "Junior C/C++ simulation role" in fit.locator(".is-reasons").inner_text()
+    assert "No avionics or real-time C experience." in fit.locator(".is-gaps").inner_text()
 
     # The match estimate is editable from the form.
     page.click('#drawer [data-action="edit"]')
     page.wait_for_selector("#modal-backdrop:not([hidden])")
     assert page.input_value('input[name="match_pct"]') == "72"
+    assert page.input_value('textarea[name="fit_gaps"]') == "No avionics or real-time C experience."
     page.click("#modal-cancel")
     page.wait_for_selector("#modal-backdrop", state="hidden")
     page.click("#drawer .drawer-close")
@@ -296,8 +299,8 @@ def test_importing_postings_without_a_status_saves_them_to_apply(page):
     assert globex.locator(".match-cell").inner_text().strip() == "65%"
     globex.click()
     page.wait_for_selector("#drawer:not([hidden])")
-    page.wait_for_selector("#drawer-notes")
-    assert "Why it matches:\nRemote-friendly, four-day week" in page.input_value("#drawer-notes")
+    page.wait_for_selector("#drawer .fit-card")
+    assert "Remote-friendly, four-day week" in page.locator("#drawer .fit-card .is-reasons").inner_text()
 
 
 def test_settings_menu_goals_and_backup(page):

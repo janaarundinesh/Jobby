@@ -120,3 +120,57 @@ def test_a_fresh_database_starts_at_the_current_version(tmp_path):
     versions = _versions(db)
     assert versions == [version for version, _name, _step in server.MIGRATIONS]
     assert server.SCHEMA_VERSION == max(versions)
+
+
+def test_fit_analysis_moves_out_of_the_notes(tmp_path):
+    from jobby import db as jobby_db
+
+    db = tmp_path / "tracker.db"
+    server.init_db(str(db))
+    conn = server.connect(str(db))
+    try:
+        # Put the database back as it was before step 5, holding notes an
+        # older import wrote: the user's own words first, then the analysis.
+        conn.execute("DELETE FROM schema_version WHERE version = 5")
+        stamp = "2026-01-01T00:00:00Z"
+        rows = [
+            (
+                "Imported",
+                "Referred by Priya\n\nWhy it matches:\n- C++\n- Python\n\n"
+                "Important missing requirements:\nNo avionics.",
+            ),
+            ("Only gaps", "Important missing requirements:\nGerman C1"),
+            ("Mid sentence", "I wrote Why it matches: in passing."),
+            ("Plain", "Nothing to move"),
+        ]
+        for company, notes in rows:
+            conn.execute(
+                "INSERT INTO applications (company, role, notes, created_at, updated_at)"
+                " VALUES (?, 'Engineer', ?, ?, ?)",
+                (company, notes, stamp, stamp),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+    server.init_db(str(db))
+
+    conn = server.connect(str(db))
+    try:
+        jobs = {
+            row["company"]: row
+            for row in conn.execute("SELECT company, notes, fit_reasons, fit_gaps FROM applications")
+        }
+    finally:
+        conn.close()
+    assert jobs["Imported"]["notes"] == "Referred by Priya"
+    assert jobs["Imported"]["fit_reasons"] == "- C++\n- Python"
+    assert jobs["Imported"]["fit_gaps"] == "No avionics."
+    assert jobs["Only gaps"]["notes"] == ""
+    assert jobs["Only gaps"]["fit_gaps"] == "German C1"
+    assert jobs["Only gaps"]["fit_reasons"] == ""
+    # A heading in the middle of a paragraph is the user's sentence, not a section.
+    assert jobs["Mid sentence"]["notes"] == "I wrote Why it matches: in passing."
+    assert jobs["Mid sentence"]["fit_reasons"] == ""
+    assert jobs["Plain"]["notes"] == "Nothing to move"
+    assert jobby_db.split_fit_notes("") == ("", {})

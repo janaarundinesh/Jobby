@@ -24,7 +24,7 @@ export function exportCSV() {
   }
   const columns = [
     "id", "phase", "company", "role", "status", "applied_on", "work_mode", "location", "source",
-    "salary", "match_pct", "contact_name", "contact_email", "job_url", "next_step", "next_step_on", "description", "notes", "reviewed_at",
+    "salary", "match_pct", "contact_name", "contact_email", "job_url", "next_step", "next_step_on", "description", "fit_reasons", "fit_gaps", "notes", "reviewed_at",
   ];
   const cell = (value) => '"' + String(value == null ? "" : value).replace(/"/g, '""') + '"';
   const rows = [columns.join(",")];
@@ -58,10 +58,10 @@ export const HEADER_ALIASES = {
     "resume_match", "resume_match_pct", "fit_pct", "match_pct_estimate",
   ],
   notes: ["notes", "note", "comments", "details", "personal_notes"],
+  // Analysis a job-search tool writes beside a posting.
+  fit_reasons: ["fit_reasons", "why_it_matches", "why_it_fits", "match_reasons"],
+  fit_gaps: ["fit_gaps", "important_missing_requirements", "missing_requirements", "gaps"],
 };
-
-// Analysis some files carry beside a posting; the server folds these into notes.
-export const NOTE_ALIASES = ["why_it_matches", "important_missing_requirements", "missing_requirements", "gaps"];
 
 
 export function normalizeHeader(value) {

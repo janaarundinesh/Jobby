@@ -447,12 +447,14 @@ def purge_application(db_path, profile_id, app_id):
 
 
 
-# Analysis a file may carry next to a posting; folded into the notes the app shows.
-IMPORT_NOTE_SECTIONS = (
-    ("why_it_matches", "Why it matches"),
-    ("important_missing_requirements", "Important missing requirements"),
-    ("missing_requirements", "Important missing requirements"),
-    ("gaps", "Important missing requirements"),
+# Analysis a file may carry next to a posting, by the column it is stored in.
+# The first name is the column itself; the rest are what other tools call it.
+IMPORT_FIT_FIELDS = (
+    ("fit_reasons", ("fit_reasons", "why_it_matches", "why_it_fits", "match_reasons")),
+    (
+        "fit_gaps",
+        ("fit_gaps", "important_missing_requirements", "missing_requirements", "gaps"),
+    ),
 )
 
 
@@ -507,7 +509,8 @@ def prepare_import_row(item):
     A row that names neither a phase nor a stage was never sent anywhere: it is
     a posting worth applying to, so it lands in *To apply* rather than appearing
     as an application you already made. Any analysis and match estimate the file
-    carries is kept, with the written analysis folded into the notes.
+    carries is kept: why the job fits and what it asks for that is missing go
+    into their own fields, whatever the file calls them.
 
     Long text is shortened rather than rejected: an aggregator listing often
     carries a source or URL past the app's limit, and dropping the posting
@@ -529,21 +532,21 @@ def prepare_import_row(item):
                 break
     row["match_pct"] = tolerant_match_pct(row.get("match_pct"))
 
-    blocks = []
     for key in ("notes", "personal_notes"):
         text = _flat_text(row.get(key))
         if text:
-            blocks.append(text)
+            row["notes"] = text
             break
-    seen = set()
-    for key, label in IMPORT_NOTE_SECTIONS:
-        text = _flat_text(row.get(key))
-        if not text or label in seen:
-            continue
-        seen.add(label)
-        blocks.append(label + ":\n" + text)
-    row["notes"] = "\n\n".join(blocks)[: TEXT_LIMITS["notes"]]
-    return row
+    else:
+        row["notes"] = ""
+    for column, aliases in IMPORT_FIT_FIELDS:
+        for key in aliases:
+            text = _flat_text(row.get(key))
+            if text:
+                row[column] = text
+                break
+    # The fit text may have come from a list just now; shorten it like the rest.
+    return _clamp_import_text(row)
 
 
 

@@ -191,6 +191,7 @@ export function drawerHTML(app, events, documents) {
     detail("Contact", contact) +
     detail("Job posting", jobLink, jobLink) +
     "</dl></section>" +
+    fitSection(app) +
     '<section class="drawer-section">' +
     "<h3>Next step</h3>" +
     nextStepBox +
@@ -233,6 +234,59 @@ export function drawerHTML(app, events, documents) {
       ? '<button class="btn btn-primary" data-action="mark-applied" data-id="' + app.id + '">Mark as applied</button>'
       : "") +
     "</div></footer>"
+  );
+}
+
+
+/**
+ * Fit text as the drawer shows it. Tools write it as "- item" lines as often as
+ * prose, so a run of such lines becomes a list and anything else a paragraph.
+ */
+export function fitText(text) {
+  const blocks = [];
+  let items = [];
+  const flush = () => {
+    if (items.length) blocks.push("<ul>" + items.map((item) => "<li>" + esc(item) + "</li>").join("") + "</ul>");
+    items = [];
+  };
+  String(text || "").split("\n").forEach((line) => {
+    const trimmed = line.trim();
+    const bullet = /^[-*\u2022]\s+(.*)$/.exec(trimmed);
+    if (bullet) {
+      items.push(bullet[1]);
+      return;
+    }
+    flush();
+    if (trimmed) blocks.push("<p>" + esc(trimmed) + "</p>");
+  });
+  flush();
+  return blocks.join("");
+}
+
+
+function fitSection(app) {
+  const reasons = (app.fit_reasons || "").trim();
+  const gaps = (app.fit_gaps || "").trim();
+  if (!reasons && !gaps) {
+    return (
+      '<section class="drawer-section">' +
+      "<h3>Fit</h3>" +
+      '<div class="description-box is-empty">No fit analysis yet. Add why it fits and what is missing with Edit.</div>' +
+      "</section>"
+    );
+  }
+  const column = (kind, title, text) =>
+    '<div class="fit-col is-' + kind + '">' +
+    "<h4>" + title + "</h4>" +
+    (text ? '<div class="fit-text">' + fitText(text) + "</div>" : '<p class="fit-none">Nothing noted.</p>') +
+    "</div>";
+  return (
+    '<section class="drawer-section">' +
+    "<h3>Fit</h3>" +
+    '<div class="fit-card" data-fit>' +
+    column("reasons", "Why it fits", reasons) +
+    column("gaps", "Gaps", gaps) +
+    "</div></section>"
   );
 }
 
