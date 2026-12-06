@@ -528,6 +528,7 @@ def test_import_skips_jobs_already_on_the_list(api):
             "row": 1,
             "company": "airbus",
             "role": "simulation developer",
+            "reason": "name",
             "existing_id": first["id"],
         }
     ]
@@ -1740,3 +1741,66 @@ def test_fit_text_has_a_limit(api):
         {"company": "Acme", "role": "Engineer", "fit_reasons": "x" * 10001},
     )
     assert response.status == 400
+
+
+def test_the_same_posting_is_found_by_link_and_by_a_tidier_name(api):
+    first = api.create(
+        company="Siemens AG",
+        role="Software Engineer \u2013 Test Automation (m/w/d)",
+        job_url="https://www.linkedin.com/jobs/view/4821/?trk=public_jobs&refId=abc",
+    )
+
+    # The same link with other tracking, under another name, is the same posting.
+    by_link = api.post(
+        "/api/applications",
+        {
+            "company": "Siemens Healthineers",
+            "role": "Test Engineer",
+            "job_url": "linkedin.com/jobs/view/4821?utm_source=mail",
+        },
+    )
+    assert by_link.status == 409
+    assert by_link.data["matches"][0]["id"] == first["id"]
+    assert by_link.data["matches"][0]["reason"] == "url"
+
+    # Legal form, gender note, dash and casing do not make a new job.
+    by_name = api.post(
+        "/api/applications",
+        {"company": "siemens", "role": "Software Engineer - Test Automation"},
+    )
+    assert by_name.status == 409
+    assert by_name.data["matches"][0]["reason"] == "name"
+
+    # A different posting id is a different job, and so is a different role.
+    assert api.post(
+        "/api/applications",
+        {"company": "Other", "role": "Dev", "job_url": "https://linkedin.com/jobs/view/4822"},
+    ).status == 201
+    assert api.post("/api/applications", {"company": "Siemens", "role": "Data Engineer"}).status == 201
+
+
+def test_a_careers_page_link_does_not_make_jobs_the_same(api):
+    api.create(company="Airbus", role="Simulation Developer", job_url="https://www.airbus.com/en/careers")
+    response = api.post(
+        "/api/applications",
+        {"company": "Airbus", "role": "Flight Test Engineer", "job_url": "https://airbus.com/en/careers/"},
+    )
+    assert response.status == 201
+
+
+def test_an_import_dry_run_reports_duplicates_and_writes_nothing(api):
+    first = api.create(company="Alten GmbH", role="C++ Developer", job_url="https://jobs.example.com/jobs/77")
+    rows = [
+        {"company": "Elsewhere", "role": "Engineer", "job_url": "https://jobs.example.com/jobs/77?ref=feed"},
+        {"company": "New Co", "role": "Engineer"},
+        {"company": "New Co GmbH", "role": "Engineer (all genders)"},
+    ]
+    check = api.post("/api/import", {"applications": rows, "dry_run": True})
+    assert check.status == 200
+    assert check.data["imported"] == 1
+    assert [(d["row"], d["reason"], d["existing_id"]) for d in check.data["duplicates"]] == [
+        (1, "url", first["id"]),
+        (3, "name", None),
+    ]
+    assert check.data["duplicates"][1]["existing_row"] == 2
+    assert len(api.get("/api/applications").data) == 1

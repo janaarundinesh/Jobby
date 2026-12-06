@@ -419,7 +419,8 @@ export function askDuplicates(config) {
         const phase = job.phase === "to_apply" ? "To apply" : "Applied";
         return (
           '<li class="dup-item"><span class="dup-item-name">' + esc(job.company) + "</span>" +
-          '<span class="dup-item-sub">' + esc(job.role) + " · " + phase + "</span></li>"
+          '<span class="dup-item-sub">' + esc(job.role) + " · " + phase +
+          (job.reason === "url" ? " · same posting link" : "") + "</span></li>"
         );
       })
       .join("");

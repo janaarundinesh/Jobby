@@ -218,6 +218,45 @@ def test_a_duplicate_job_is_offered_instead_of_added(page):
     assert page.locator("#count-applied").inner_text() == "2"
 
 
+def test_an_import_finds_a_posting_by_its_link(page):
+    """A listing named differently but pointing at the same posting is caught."""
+    enter_profile(page)
+    page.click("#new-btn")
+    page.wait_for_selector("#modal-backdrop:not([hidden])")
+    page.fill('input[name="company"]', "Siemens AG")
+    page.fill('input[name="role"]', "Software Engineer (m/w/d)")
+    page.fill('input[name="job_url"]', "https://www.linkedin.com/jobs/view/4821/")
+    page.click("#modal-save")
+    page.wait_for_selector("#applied-table-body tr")
+
+    payload = json.dumps(
+        [
+            {
+                "company": "Siemens Mobility",
+                "role": "SW Engineer",
+                "job_url": "https://linkedin.com/jobs/view/4821?trk=feed&utm_source=x",
+            },
+            {"company": "Bosch", "role": "Engineer"},
+        ]
+    ).encode("utf-8")
+    page.click("#new-btn")
+    page.wait_for_selector("#modal-backdrop:not([hidden])")
+    page.click('[data-mode="file"]')
+    page.set_input_files(
+        "#modal-import-file",
+        {"name": "jobs.json", "mimeType": "application/json", "buffer": payload},
+    )
+    page.wait_for_selector(".dup-skip")
+    assert "Siemens AG" in page.inner_text(".dup-list")
+    assert "same posting link" in page.inner_text(".dup-list")
+    page.click(".dup-skip")
+    page.wait_for_selector("#modal-backdrop", state="hidden")
+    page.wait_for_function(
+        "() => document.querySelectorAll('#toapply-table-body tr').length === 1"
+    )
+    assert "Bosch" in page.inner_text("#toapply-table-body")
+
+
 def test_importing_postings_without_a_status_saves_them_to_apply(page):
     """A file of postings is a to-apply list; the analysis it carries is kept."""
     payload = json.dumps(

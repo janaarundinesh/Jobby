@@ -318,13 +318,6 @@ export function rowsFromJSON(text) {
 
 
 /* The same rule the server uses: casing and spacing do not make a new job. */
-export function jobKey(company, role) {
-  const squash = (value) =>
-    String(value == null ? "" : value).trim().replace(/\s+/g, " ").toLowerCase();
-  return squash(company) + "\u0000" + squash(role);
-}
-
-
 export async function importRows(rows, options) {
   const force = Boolean(options && options.force);
   const result = await api("/api/import", {
@@ -363,25 +356,30 @@ export async function handleImportFile(file, options) {
     }
     // Postings already on the list are named before anything is written, so a
     // second import of the same file is a decision rather than a pile of copies.
-    const known = new Map();
-    state.apps.forEach((app) => known.set(jobKey(app.company, app.role), app));
+    // The server decides what counts as the same posting (the same link, or the
+    // same company and role), so a dry run asks it without writing anything.
     let rows = parsed.rows;
     let force = false;
-    const duplicates = rows.filter((row) => known.has(jobKey(row.company, row.role)));
+    const check = await api("/api/import", {
+      method: "POST",
+      body: JSON.stringify({ applications: rows, dry_run: true }),
+    });
+    const duplicates = check.duplicates || [];
     if (duplicates.length) {
       const listed = new Set();
       const matches = [];
-      duplicates.forEach((row) => {
-        const app = known.get(jobKey(row.company, row.role));
-        if (listed.has(app.id)) return;
+      duplicates.forEach((duplicate) => {
+        const app = state.apps.find((item) => item.id === duplicate.existing_id);
+        if (!app || listed.has(app.id)) return;
         listed.add(app.id);
-        matches.push(app);
+        matches.push(Object.assign({}, app, { reason: duplicate.reason }));
       });
       const choice = await askDuplicates({
         title: "Some jobs are already on your list",
         text:
           duplicates.length + " of " + rows.length + " row" + (rows.length === 1 ? "" : "s") +
-          " match a job you already have. Skip them, or import everything anyway.",
+          (matches.length ? " match a job you already have" : " repeat a posting earlier in the file") +
+          ". Skip them, or import everything anyway.",
         matches: matches,
         skipLabel: "Skip them",
         addLabel: "Import anyway",
@@ -391,7 +389,8 @@ export async function handleImportFile(file, options) {
         return;
       }
       if (choice === "skip") {
-        rows = rows.filter((row) => !known.has(jobKey(row.company, row.role)));
+        const repeated = new Set(duplicates.map((duplicate) => duplicate.row - 1));
+        rows = rows.filter((row, index) => !repeated.has(index));
       } else {
         force = true;
       }

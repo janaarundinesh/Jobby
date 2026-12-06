@@ -581,8 +581,9 @@ class Handler(BaseHTTPRequestHandler):
                 payload = self.read_json()
                 items = payload.get("applications") if isinstance(payload, dict) else payload
                 force = isinstance(payload, dict) and payload.get("force") is True
+                dry_run = isinstance(payload, dict) and payload.get("dry_run") is True
                 imported, skipped, problems, duplicates = import_applications(
-                    self.db_path, profile_id, items, force=force
+                    self.db_path, profile_id, items, force=force, dry_run=dry_run
                 )
                 return self.send_json(
                     {
@@ -642,16 +643,18 @@ class Handler(BaseHTTPRequestHandler):
                 if self.command == "POST":
                     payload = self.read_json()
                     data = clean_create(payload)
-                    # Same company and role as a job you already have: say which
-                    # one, and let the form decide whether to add a second copy.
+                    # The same posting as a job you already have: say which one,
+                    # and let the form decide whether to add a second copy.
                     if payload.get("force") is not True:
                         matches = duplicate_jobs(
-                            self.db_path, profile_id, data["company"], data["role"]
+                            self.db_path, profile_id, data["company"], data["role"], data["job_url"]
                         )
                         if matches:
                             raise ApiError(
                                 409,
-                                "That company and role are already on your list",
+                                "That posting is already on your list"
+                                if matches[0]["reason"] == "url"
+                                else "That company and role are already on your list",
                                 {"matches": matches},
                             )
                     return self.send_json(

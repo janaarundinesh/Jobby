@@ -333,13 +333,28 @@ Copy it, replace the postings with your own, and import the result — nothing e
 
 ### Duplicates
 
-A job is the same posting when its **company and role** match, ignoring case and
-extra spaces. Adding one you already have — by hand, from a link or in a file —
-opens a dialog naming the job that exists, with **Open job**, **Add anyway** or
-**Cancel**. Imports check the whole file against your list and against the rows
-before it, and offer **Skip them** or **Import anyway** before writing anything.
-Jobs in the Trash do not count, so a posting you threw away can be added again,
-and two different roles at one company are two jobs.
+A job is the same posting when either of these holds:
+
+- **The same link.** `https://www.linkedin.com/jobs/view/4821/?trk=feed` and
+  `linkedin.com/jobs/view/4821` are one posting: the scheme, `www.`, a trailing
+  slash, the `#fragment` and tracking parameters (`utm_*`, `trk`, `refId`,
+  `gh_src`, `gclid`, …) are ignored, while parameters that pick the posting
+  (`?gh_jid=`, `?currentJobId=`) still count. A link to a careers page rather
+  than to one posting (`…/careers`, `…/karriere`, a bare domain) never matches,
+  so two roles that both point at the company's job board stay two jobs.
+- **The same company and role.** Case, extra spaces, the company's legal form
+  (*GmbH*, *AG*, *SE*, *GmbH & Co. KG*, *e.V.*, *Inc.*, *Ltd*, …), the gender
+  note on a German title (*(m/w/d)*, *(f/m/x)*, *(all genders)*) and the kind of
+  dash do not count: *Siemens AG — Software Engineer – Test (m/w/d)* is the same
+  job as *siemens — Software Engineer - Test*.
+
+Adding one you already have — by hand, from a link or in a file — opens a dialog
+naming the job that exists (and saying when it was the link that matched), with
+**Open job**, **Add anyway** or **Cancel**. Imports ask the server to check the
+whole file against your list and against the rows before it, without writing
+anything, and offer **Skip them** or **Import anyway** first. Jobs in the Trash
+do not count, so a posting you threw away can be added again, and two different
+roles at one company are two jobs.
 
 ### Resume match
 
@@ -499,8 +514,9 @@ data endpoints answer `423`.
 GET    /api/applications                      list all jobs
 GET    /api/applications/<id>                 one job + status events + documents
 POST   /api/applications                      create; answers 409 with {"matches": [...]} when that
-                                              company and role are already on the list, unless
-                                              {"force": true} adds a second copy
+                                              posting link, or that company and role, is already
+                                              on the list (each match has a "reason": "url" or
+                                              "name"), unless {"force": true} adds a second copy
 PATCH  /api/applications/<id>                 partial update (phase, status, description, match_pct,
                                               fit_reasons, fit_gaps, …); match_pct is 0–100, "" clears it;
                                               fit_reasons and fit_gaps are text up to 10,000 characters
@@ -554,7 +570,9 @@ POST   /api/profiles/<id>/unlock               { "pin": "1234" } → { "token": 
 POST   /api/profiles/<id>/lock                 revoke every unlock token for the profile
 POST   /api/import                            { "applications": [ … ] }; rows matching an existing
                                               job are skipped and listed under "duplicates",
-                                              {"force": true} imports them anyway
+                                              each with its "reason" ("url" or "name"),
+                                              {"force": true} imports them anyway,
+                                              {"dry_run": true} reports the same without writing
 POST   /api/extract                           { "url": "https://…" }
 GET    /api/session                           { "token": "…" } for this run of the server
 GET    /api/backup                            a zip of the database and every document

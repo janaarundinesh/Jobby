@@ -3,6 +3,7 @@
 import os
 import re
 import shutil
+from urllib.parse import parse_qsl, urlencode, urlsplit
 
 from jobby.config import APPLICATION_COLUMNS, ApiError, DEFAULT_SETTINGS, SETTING_LIMITS, TEXT_LIMITS, _date, _match_pct, _phase, _status, _str, _work_mode, now_iso, today_iso, tolerant_match_pct, update_clause
 from jobby.db import app_dict, connect, event_dict, forget_sent, record_sent, uploads_root
@@ -184,43 +185,170 @@ def get_application(db_path, profile_id, app_id):
 
 
 
+# Legal forms a company name carries in one listing and drops in the next:
+# "Siemens AG" and "Siemens" are the same employer. Only whole words at the end
+# of the name are removed, so "Agile Co-op" keeps its "Co-op".
+COMPANY_SUFFIXES = (
+    "gmbh & co kg", "ag & co kg", "se & co kg",
+    "gmbh", "ggmbh", "mbh", "ag", "se", "kg", "kgaa", "ohg", "ug", "e v", "ev",
+    "inc", "llc", "ltd", "limited", "corp", "corporation", "co", "company",
+    "plc", "lp", "llp", "bv", "nv", "sa", "sas", "sarl", "srl", "spa", "ab", "as", "oy",
+)
+
+# The gender note German postings add to a title: (m/w/d), (f/m/x), (all genders)...
+GENDER_NOTE = re.compile(
+    r"\(\s*(?:[mwfdxi]\*?(?:\s*[/|,]\s*[mwfdxi]\*?)+|all\s+genders?|gn\*?|d\*?)\s*\)",
+    re.IGNORECASE,
+)
+
+# Query parameters that say how you reached a posting, not which posting it is.
+TRACKING_PARAMS = {
+    "gclid", "fbclid", "msclkid", "dclid", "yclid", "mc_cid", "mc_eid", "_hsenc", "_hsmi",
+    "trk", "trkinfo", "trackingid", "refid", "ref", "referrer", "src", "source", "gh_src",
+    "lever-source", "lever-origin", "lever-via", "campaign", "cmp", "ccuid", "origin",
+    "from", "position", "pagenum", "searchid", "sessionid", "eboarduid", "ebp", "share",
+    "sharesource", "utm",
+}
+
+
+# Pages that list every opening rather than one: two jobs that both link to a
+# company's careers page are not the same posting.
+GENERIC_PATH_SEGMENTS = {
+    "", "career", "careers", "job", "jobs", "karriere", "stellen", "stellenangebote",
+    "jobsuche", "jobboerse", "vacancies", "openings", "positions", "opportunities",
+    "join-us", "joinus", "work-with-us", "apply", "search", "en", "de", "index.html",
+}
+
+
+def _squash(value):
+    return " ".join(str(value or "").split()).casefold()
+
+
+def company_key(company):
+    """A company name with its legal form, punctuation and casing taken off."""
+    text = _squash(company).replace(".", " ").replace(",", " ")
+    text = re.sub(r"[^\w&+]+", " ", text).strip()
+    text = " ".join(text.split())
+    changed = True
+    while changed and text:
+        changed = False
+        for suffix in COMPANY_SUFFIXES:
+            if text == suffix:
+                continue
+            if text.endswith(" " + suffix):
+                text = text[: -len(suffix) - 1].strip()
+                changed = True
+    return text
+
+
+def role_key(role):
+    """A job title without the gender note, punctuation spacing or casing."""
+    text = GENDER_NOTE.sub(" ", str(role or ""))
+    text = re.sub(r"[\u2010-\u2015]", "-", text)
+    text = re.sub(r"\s*([-/|,])\s*", r" \1 ", text)
+    return _squash(text)
+
+
 def job_key(company, role):
-    """What makes two rows the same posting: casing and spacing do not count."""
-    squash = lambda value: " ".join(str(value or "").split()).casefold()  # noqa: E731
-    return squash(company) + "\u0000" + squash(role)
+    """What makes two rows the same posting by name."""
+    return company_key(company) + "\u0000" + role_key(role)
 
 
+def url_key(url):
+    """The posting a link points at, whatever tracking it picked up on the way.
+
+    Scheme, "www.", a trailing slash, the fragment and tracking parameters do not
+    count; parameters that pick the posting (?gh_jid=, ?currentJobId=) do. A value
+    that is not a web address, or a link to a careers page rather than to one
+    posting, gives no key, so it never matches anything.
+    """
+    text = str(url or "").strip()
+    if not text:
+        return ""
+    try:
+        parts = urlsplit(text if "://" in text else "https://" + text)
+    except ValueError:
+        return ""
+    host = (parts.hostname or "").casefold()
+    if host.startswith("www."):
+        host = host[4:]
+    if "." not in host:
+        return ""
+    query = sorted(
+        (key, value)
+        for key, value in parse_qsl(parts.query, keep_blank_values=False)
+        if key.casefold() not in TRACKING_PARAMS and not key.casefold().startswith("utm_")
+    )
+    path = re.sub(r"/+", "/", parts.path).rstrip("/")
+    if not query and path.rsplit("/", 1)[-1].casefold() in GENERIC_PATH_SEGMENTS:
+        return ""
+    return host + path + ("?" + urlencode(query) if query else "")
 
 
-def duplicate_jobs(db_path, profile_id, company, role):
-    """Jobs already on this profile with the same company and role.
+class JobIndex:
+    """The jobs a profile has, looked up by name and by posting link."""
 
-    Trashed jobs do not count: a posting you threw away is one you may genuinely
-    want to add again.
+    def __init__(self):
+        self.by_name: dict = {}
+        self.by_url: dict = {}
+
+    def add(self, ref, company, role, url):
+        self.by_name.setdefault(job_key(company, role), ref)
+        key = url_key(url)
+        if key:
+            self.by_url.setdefault(key, ref)
+
+    def find(self, company, role, url):
+        """The job this one repeats and why, or (None, "")."""
+        key = url_key(url)
+        if key and key in self.by_url:
+            return self.by_url[key], "url"
+        ref = self.by_name.get(job_key(company, role))
+        if ref is not None:
+            return ref, "name"
+        return None, ""
+
+
+def duplicate_jobs(db_path, profile_id, company, role, job_url=""):
+    """Jobs already on this profile that are the same posting.
+
+    The same posting is the same link once tracking is stripped, or the same
+    company and role once legal forms, gender notes and casing are. Trashed
+    jobs do not count: a posting you threw away is one you may genuinely want
+    to add again.
     """
     conn = connect(db_path)
     try:
         rows = conn.execute(
-            "SELECT id, company, role, status, phase, applied_on FROM applications"
+            "SELECT id, company, role, job_url, status, phase, applied_on FROM applications"
             " WHERE profile_id = ? AND deleted_at IS NULL"
             " ORDER BY id ASC",
             (profile_id,),
         ).fetchall()
     finally:
         conn.close()
-    key = job_key(company, role)
-    return [
-        {
-            "id": row["id"],
-            "company": row["company"],
-            "role": row["role"],
-            "status": row["status"],
-            "phase": row["phase"],
-            "applied_on": row["applied_on"] or "",
-        }
-        for row in rows
-        if job_key(row["company"], row["role"]) == key
-    ]
+    name = job_key(company, role)
+    link = url_key(job_url)
+    matches = []
+    for row in rows:
+        if link and url_key(row["job_url"]) == link:
+            reason = "url"
+        elif job_key(row["company"], row["role"]) == name:
+            reason = "name"
+        else:
+            continue
+        matches.append(
+            {
+                "id": row["id"],
+                "company": row["company"],
+                "role": row["role"],
+                "status": row["status"],
+                "phase": row["phase"],
+                "applied_on": row["applied_on"] or "",
+                "reason": reason,
+            }
+        )
+    return matches
 
 
 
@@ -551,7 +679,7 @@ def prepare_import_row(item):
 
 
 
-def import_applications(db_path, profile_id, items, force=False):
+def import_applications(db_path, profile_id, items, force=False, dry_run=False):
     """Insert rows from a file, leaving out jobs the profile already has.
 
     A file lists postings, not applications, so importing the same one twice used
@@ -568,14 +696,14 @@ def import_applications(db_path, profile_id, items, force=False):
     duplicates = []
     conn = connect(db_path)
     try:
-        known: dict = {}
+        known = JobIndex()
         if not force:
             for row in conn.execute(
-                "SELECT id, company, role FROM applications"
+                "SELECT id, company, role, job_url FROM applications"
                 " WHERE profile_id = ? AND deleted_at IS NULL",
                 (profile_id,),
             ).fetchall():
-                known.setdefault(job_key(row["company"], row["role"]), row["id"])
+                known.add(row["id"], row["company"], row["role"], row["job_url"])
         for index, item in enumerate(items):
             try:
                 data = clean_create(prepare_import_row(item))
@@ -590,17 +718,32 @@ def import_applications(db_path, profile_id, items, force=False):
                     }
                 )
                 continue
-            key = job_key(data["company"], data["role"])
-            if not force and key in known:
+            existing, reason = (
+                known.find(data["company"], data["role"], data["job_url"])
+                if not force
+                else (None, "")
+            )
+            if existing is not None:
                 skipped += 1
-                duplicates.append(
-                    {
-                        "row": index + 1,
-                        "company": data["company"],
-                        "role": data["role"],
-                        "existing_id": known[key],
-                    }
-                )
+                duplicate = {
+                    "row": index + 1,
+                    "company": data["company"],
+                    "role": data["role"],
+                    "reason": reason,
+                }
+                # A dry run writes nothing, so a repeat within the file can only
+                # name the row it repeats.
+                if isinstance(existing, tuple):
+                    duplicate["existing_id"] = None
+                    duplicate["existing_row"] = existing[1]
+                else:
+                    duplicate["existing_id"] = existing
+                duplicates.append(duplicate)
+                continue
+            if dry_run:
+                if not force:
+                    known.add(("row", index + 1), data["company"], data["role"], data["job_url"])
+                imported += 1
                 continue
             columns = list(data.keys()) + ["profile_id", "created_at", "updated_at"]
             values = list(data.values()) + [profile_id, stamp, stamp]
@@ -618,9 +761,11 @@ def import_applications(db_path, profile_id, items, force=False):
                 record_sent(
                     conn, profile_id, cursor.lastrowid, data.get("applied_on") or stamp
                 )
-            known.setdefault(key, cursor.lastrowid)
+            if not force:
+                known.add(cursor.lastrowid, data["company"], data["role"], data["job_url"])
             imported += 1
-        conn.commit()
+        if not dry_run:
+            conn.commit()
     finally:
         conn.close()
     return imported, skipped, problems, duplicates
