@@ -570,7 +570,31 @@ export function renderSettingsMenu() {
   $("#settings-menu-reminders").textContent = remindersOn()
     ? "On — one summary a day"
     : "Off — no notifications";
+  paintGlass();
   paintEngine(engine.status);
+}
+
+
+/* Glass or solid panes. Remembered on this computer for every profile, since it
+   is about the screen and the machine rather than about whose list it is. */
+export function paintGlass() {
+  const solid = document.documentElement.getAttribute("data-glass") === "solid";
+  const row = $("#settings-glass");
+  if (row) row.setAttribute("aria-checked", solid ? "true" : "false");
+  const meta = $("#settings-menu-glass");
+  if (meta) meta.textContent = solid ? "On — solid panes, lighter on the computer" : "Off — glass panes";
+}
+
+
+export function toggleGlass() {
+  const next = document.documentElement.getAttribute("data-glass") === "solid" ? "glass" : "solid";
+  document.documentElement.setAttribute("data-glass", next);
+  try {
+    localStorage.setItem("jobpipe:glass", next);
+  } catch (error) {
+    // Private windows may refuse storage; the choice still holds for this page.
+  }
+  paintGlass();
 }
 
 

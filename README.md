@@ -439,6 +439,13 @@ The backdrop drift, the hover glints, the flame and the confetti all respect
 `prefers-reduced-motion`, and a browser without `backdrop-filter` still gets
 readable translucent tints instead of flat colour.
 
+**Reduce transparency** (in Settings) swaps the glass for solid panes: no
+backdrop blur anywhere, no drifting colour behind the page, and one flat fill
+behind every line of text. It is lighter work for an older or busy computer, and
+easier to read for some eyes. It starts on by itself when the system's own
+*Reduce transparency* is set, and is remembered on this computer for every
+profile once you choose.
+
 ### Data, backups and privacy
 
 | Where | What |

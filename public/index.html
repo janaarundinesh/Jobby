@@ -19,6 +19,14 @@
 <script>
   // Opened straight from disk? Show the start screen instead of the app.
   if (window.location.protocol === "file:") document.documentElement.classList.add("is-file");
+  // Solid panes instead of glass: the user's choice, else the system's
+  // "reduce transparency". Set before the first paint so the glass never flashes.
+  (function () {
+    var stored = null;
+    try { stored = localStorage.getItem("jobpipe:glass"); } catch (error) { stored = null; }
+    var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-transparency: reduce)").matches;
+    document.documentElement.setAttribute("data-glass", stored || (reduce ? "solid" : "glass"));
+  })();
 </script>
 </head>
 <body>
@@ -755,6 +763,18 @@
               <span class="settings-row-meta" id="settings-menu-reminders">Off — no notifications</span>
             </span>
             <svg class="settings-row-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+          </button>
+        </li>
+        <li>
+          <button type="button" class="settings-row" id="settings-glass" role="switch" aria-checked="false">
+            <span class="settings-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M4 12h16"/></svg>
+            </span>
+            <span class="settings-row-text">
+              <span class="settings-row-label">Reduce transparency</span>
+              <span class="settings-row-meta" id="settings-menu-glass">Off — glass panes</span>
+            </span>
+            <span class="settings-switch" aria-hidden="true"></span>
           </button>
         </li>
         <li>

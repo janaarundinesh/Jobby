@@ -400,6 +400,7 @@ def test_settings_menu_goals_and_backup(page):
         "Lock",
         "Goals",
         "Reminders",
+        "Reduce transparency",
         "Backup",
         "LaTeX engine",
         "Log out",
@@ -2118,3 +2119,21 @@ def test_a_change_an_agent_made_shows_in_the_timeline(page, server_url):
     page.wait_for_selector("#drawer .timeline-item.is-agent")
     timeline = page.locator("#drawer .timeline").inner_text()
     assert "fit-checker updated: match, fit" in " ".join(timeline.split())
+
+
+def test_reduce_transparency_swaps_the_glass_for_solid_panes(page):
+    enter_profile(page)
+    assert page.evaluate("document.documentElement.dataset.glass") == "glass"
+    blur = "() => getComputedStyle(document.querySelector('.topbar') || document.body).backdropFilter"
+    page.click("#settings-btn")
+    page.wait_for_selector("#settings-glass")
+    assert page.get_attribute("#settings-glass", "aria-checked") == "false"
+    page.click("#settings-glass")
+    assert page.get_attribute("#settings-glass", "aria-checked") == "true"
+    assert page.evaluate("document.documentElement.dataset.glass") == "solid"
+    assert page.evaluate(blur) in ("none", "")
+    assert "solid panes" in page.inner_text("#settings-menu-glass")
+
+    # The choice holds over a reload, and is in place before the page draws.
+    page.reload()
+    assert page.evaluate("document.documentElement.dataset.glass") == "solid"

@@ -7,7 +7,7 @@ import { closeModal, confirmEmptyTrash, confirmPurge, confirmTrash, extractFromL
 import { closeDrawer, closePreview, openDrawer, openPreview } from "./drawer.js";
 import { exportCSV, exportJSON, handleImportFile } from "./io.js";
 import { bindResumeEvents, openResumeForJob } from "./resume.js";
-import { closeNewProfile, closeProfiles, closeSettings, closeUnlock, createNewProfile, deleteCurrentProfile, downloadBackup, enterProfile, hideWelcome, installEngine, lockProfile, logoutProfile, openNewProfile, openProfiles, openSettings, refreshEngineStatus, removePin, savePin, saveSettings, selectProfile, showSettingsView, showWelcome, submitUnlock } from "./profiles.js";
+import { closeNewProfile, closeProfiles, closeSettings, closeUnlock, createNewProfile, deleteCurrentProfile, downloadBackup, enterProfile, hideWelcome, installEngine, lockProfile, logoutProfile, openNewProfile, openProfiles, openSettings, refreshEngineStatus, removePin, savePin, saveSettings, selectProfile, showSettingsView, showWelcome, submitUnlock, toggleGlass } from "./profiles.js";
 import { clearFilters, render, renderViewSwitch, renderWorkspace, setTab, syncFilterOptions } from "./workspace.js";
 import { installFocusManagement } from "./a11y.js";
 import { disableReminders, enableReminders, renderReminderSettings } from "./reminders.js";
@@ -333,6 +333,10 @@ export function bindEvents() {
     const action = event.target.closest("[data-settings-action]");
     if (action && action.dataset.settingsAction === "logout") {
       logoutProfile();
+      return;
+    }
+    if (event.target.closest("#settings-glass")) {
+      toggleGlass();
       return;
     }
     const row = event.target.closest("[data-settings-view]");
