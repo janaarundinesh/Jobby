@@ -54,7 +54,8 @@ DESCRIPTION_LIMIT = 7000
 def build_prompt(candidate, posting):
     c = candidate["conditions"]
     facts = candidate["facts"].strip() or "(no facts given)"
-    if candidate.get("resume", "").strip():
+    # Already the facts when the facts bank is empty: no need to send it twice.
+    if candidate.get("resume", "").strip() and candidate.get("facts_source") != "pasted":
         facts += "\n\nMASTER RESUME:\n" + candidate["resume"].strip()[:8000]
     return PROMPT.format(
         facts=facts,

@@ -122,3 +122,36 @@ def test_ask_reports_a_failed_answer(monkeypatch):
     monkeypatch.setattr(llm, "find_claude", lambda: "")
     assert llm.engine_status({"provider": "claude-cli"})["available"] is False
     assert llm.engine_status({"provider": "off"})["provider"] == "off"
+
+
+def test_the_master_resume_stands_in_for_an_empty_facts_bank(api):
+    from jobby.crew import latex_to_text, save_candidate, working_facts
+    from jobby.resumes import create_resume, update_resume
+
+    db = server.Handler.db_path
+    assert working_facts(db, 1) == {"text": "", "source": ""}
+    assert api.get("/api/crew").data["facts_source"] == ""
+
+    # An untouched starter in the LaTeX Editor is placeholders, not facts.
+    starter = create_resume(db, 1, {"name": "master.tex"})
+    assert working_facts(db, 1)["source"] == ""
+
+    save_candidate(db, 1, {"resume": "Asha Rao\nQA Engineer, Acme GmbH, 2022 - now"})
+    assert working_facts(db, 1) == {"text": "Asha Rao\nQA Engineer, Acme GmbH, 2022 - now", "source": "pasted"}
+
+    update_resume(db, 1, starter["id"], {"source": (
+        "\\documentclass{article}\\usepackage{enumitem}\n\\begin{document}\n"
+        "\\textbf{Asha Rao} \\\\ \\href{mailto:a@b.c}{a@b.c} % a comment\n"
+        "\\begin{itemize}[leftmargin=*]\n\\item QA Engineer, Acme GmbH, 2022 -- now\n"
+        "\\item Cut test time by 50\\% \\vspace{2pt}\n\\end{itemize}\n\\end{document}"
+    )})
+    facts = working_facts(db, 1)
+    assert facts["source"] == "editor"
+    assert facts["text"] == "Asha Rao\na@b.c\n- QA Engineer, Acme GmbH, 2022 \u2013 now\n- Cut test time by 50%"
+    overview = api.get("/api/crew").data
+    assert overview["facts_ready"] and overview["facts_source"] == "editor"
+
+    # Your own facts always win.
+    save_candidate(db, 1, {"facts": "- Real fact"})
+    assert working_facts(db, 1) == {"text": "- Real fact", "source": "facts"}
+    assert latex_to_text("plain") == "plain"

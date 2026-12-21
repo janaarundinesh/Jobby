@@ -14,6 +14,7 @@ Three things live here, per profile:
 """
 
 import json
+import re
 
 from jobby.config import ApiError, now_iso
 from jobby.db import connect
@@ -95,6 +96,83 @@ def get_candidate(db_path, profile_id):
         "engine": _loads(row["engine"], DEFAULT_ENGINE),
         "updated_at": row["updated_at"],
     }
+
+
+# -- what the agents may treat as true ----------------------------------------
+
+# A line only the untouched starter resume has: a starter is placeholders, not facts.
+STARTER_MARK = "One short paragraph on who you are"
+
+_LAYOUT = re.compile(
+    r"\\(?:vspace|hspace|vskip|hskip|setlength|addtolength|begin|end|includegraphics"
+    r"|usepackage|documentclass|newcommand|renewcommand|pagestyle|thispagestyle)\*?"
+    r"(?:\[[^\]]*\]|\{[^{}]*\})*"
+)
+
+
+def latex_to_text(source):
+    """The words of a LaTeX resume, without the markup, for the agents to read."""
+    text = source or ""
+    body = re.search(r"\\begin\{document\}(.*?)(?:\\end\{document\}|$)", text, re.S)
+    if body:
+        text = body.group(1)
+    text = re.sub(r"(?<!\\)%.*", "", text)
+    text = re.sub(r"\\href\{[^{}]*\}\{([^{}]*)\}", r"\1", text)
+    text = _LAYOUT.sub("", text)
+    text = re.sub(r"\\item\b(?:\[[^\]]*\])?", "\n- ", text)
+    text = re.sub(r"\\\\(?:\[[^\]]*\])?|\\newline\b|\\par\b", "\n", text)
+    text = re.sub(r"\\([&%$#_{}])", r"\1", text)
+    text = re.sub(r"\\[a-zA-Z]+\*?(?:\[[^\]]*\])?", " ", text)
+    text = text.replace("{", " ").replace("}", " ").replace("~", " ")
+    text = text.replace("---", "\u2014").replace("--", "\u2013")
+    lines = (re.sub(r"[ \t]+", " ", line).strip() for line in text.splitlines())
+    return "\n".join(line for line in lines if line and line != "-")
+
+
+def editor_master(db_path, profile_id):
+    """The newest master in the LaTeX Editor that you have written in, or None."""
+    conn = connect(db_path)
+    try:
+        rows = conn.execute(
+            "SELECT id, source FROM resumes WHERE profile_id = ? AND application_id IS NULL"
+            " AND source LIKE '%documentclass%' ORDER BY updated_at DESC, id DESC",
+            (profile_id,),
+        ).fetchall()
+    finally:
+        conn.close()
+    for row in rows:
+        if STARTER_MARK not in row["source"]:
+            return row["source"]
+    return None
+
+
+def working_facts(db_path, profile_id, candidate=None):
+    """What the agents treat as your facts, and where it came from.
+
+    The facts bank wins. When it is empty, your master resume stands in: the
+    newest one in the LaTeX Editor, else the one pasted on the Agents tab.
+    """
+    if candidate is None:
+        candidate = get_candidate(db_path, profile_id)
+    if candidate["facts"].strip():
+        return {"text": candidate["facts"].strip(), "source": "facts"}
+    master = editor_master(db_path, profile_id)
+    if master:
+        text = latex_to_text(master)
+        if text:
+            return {"text": text[:FACTS_LIMIT], "source": "editor"}
+    pasted = candidate.get("resume", "").strip()
+    if pasted:
+        text = latex_to_text(pasted) if "\\documentclass" in pasted else pasted
+        if text:
+            return {"text": text[:FACTS_LIMIT], "source": "pasted"}
+    return {"text": "", "source": ""}
+
+
+def with_working_facts(db_path, profile_id, candidate):
+    """The candidate, with the facts the agents may use filled in."""
+    facts = working_facts(db_path, profile_id, candidate)
+    return dict(candidate, facts=facts["text"], facts_source=facts["source"])
 
 
 def _text(payload, key, limit):
@@ -432,6 +510,7 @@ def decide_queue_item(db_path, profile_id, item_id, payload):
 def crew_overview(db_path, profile_id):
     """Everything the Agents tab draws in one request."""
     candidate = get_candidate(db_path, profile_id)
+    facts = working_facts(db_path, profile_id, candidate)
     engine = candidate["engine"]
     used = calls_today(db_path, profile_id)
     return {
@@ -441,5 +520,6 @@ def crew_overview(db_path, profile_id):
         "calls_left": max(0, engine["daily_calls"] - used),
         "runs": list_runs(db_path, profile_id),
         "queue": list_queue(db_path, profile_id),
-        "facts_ready": bool(candidate["facts"].strip() or candidate["resume"].strip()),
+        "facts_ready": bool(facts["text"]),
+        "facts_source": facts["source"],
     }
