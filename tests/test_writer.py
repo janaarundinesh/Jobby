@@ -72,3 +72,32 @@ def test_an_approved_job_gets_reviewed_documents(api):
     # Nothing left to write: a second run does not draft the job again.
     runner.start(db, 1, "writer", ask=ask, background=False)
     assert list_runs(db, 1)[0]["summary"] == "No approved jobs waiting for documents"
+
+
+def test_the_writer_uses_the_master_resume_when_the_facts_bank_is_empty(api):
+    from jobby.resumes import create_resume
+
+    db = server.Handler.db_path
+    create_resume(db, 1, {"name": "master.tex", "source":
+        "\\documentclass{article}\\begin{document}\\section{Education}MSc Computational Science, TU Munich, 2025"
+        "\\\\ MPI solver in C++ scaled to 512 cores\\end{document}"})
+    job = create_application(db, 1, clean_create({
+        "company": "Fraunhofer SCAI", "role": "Junior HPC Engineer", "phase": "to_apply", "description": POSTING,
+    }))
+    item = add_queue_item(db, 1, "fit-checker", {"kind": "job", "application_id": job["id"], "title": "fit"})
+    decide_queue_item(db, 1, item["id"], {"state": "approved"})
+
+    prompts = []
+
+    def ask(prompt, system="", model="sonnet"):
+        prompts.append(prompt)
+        if system == writer.WRITER_SYSTEM:
+            return {"resume_latex": "\\documentclass{article}\\begin{document}MPI solver in C++, 512 cores\\end{document}",
+                    "cover_letter": "Dear hiring team,\n\nHello.", "changes": []}
+        return {"unsupported": [], "exaggerated": [], "other": [], "verdict": "pass"}
+
+    runner.start(db, 1, "writer", ask=ask, background=False)
+    run = list_runs(db, 1)[0]
+    assert run["status"] == "done", run["log"]
+    assert "master resume stands in" in run["log"]
+    assert "FACTS (the only true source):\nEducation MSc Computational Science, TU Munich, 2025\nMPI solver" in prompts[0]

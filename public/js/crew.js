@@ -118,6 +118,16 @@ function drawCrew() {
   status.textContent = ai.available
     ? "Ready. " + (ai.version ? ai.version + ". " : "") + ai.message
     : ai.message;
+  const source = $("#crew-facts-source");
+  if (source) {
+    const notes = {
+      editor: "Your facts bank is empty, so the agents use your newest master resume from the LaTeX Editor as your facts.",
+      pasted: "Your facts bank is empty, so the agents use the master resume below as your facts.",
+      "": "Add facts here, or a master resume below or in the LaTeX Editor: the agents need one of them.",
+    };
+    source.hidden = !(data.facts_source in notes);
+    source.textContent = notes[data.facts_source] || "";
+  }
   $("#crew-calls").textContent =
     data.calls_today + " of " + data.engine.daily_calls + " AI calls used today";
 

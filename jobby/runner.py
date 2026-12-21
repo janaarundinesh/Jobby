@@ -20,7 +20,9 @@ from jobby.applications import (
     list_applications, url_key, soft_delete_application, update_application,
 )
 from jobby.config import ApiError
-from jobby.crew import add_queue_item, calls_today, get_candidate, list_queue, list_runs, start_run, update_run
+from jobby.crew import (
+    add_queue_item, calls_today, get_candidate, list_queue, list_runs, start_run, update_run, with_working_facts,
+)
 from jobby.db import connect
 from jobby.documents import save_document
 from jobby.fit import check_fit
@@ -97,7 +99,7 @@ def is_running(db_path, profile_id):
 
 def run_scout(db_path, profile_id, run, sources=None, ask=ask_json):
     try:
-        candidate = get_candidate(db_path, profile_id)
+        candidate = with_working_facts(db_path, profile_id, get_candidate(db_path, profile_id))
         conditions = candidate["conditions"]
         if not conditions.get("roles"):
             run.finish("Add the roles you want on the Agents tab first", ok=False)
@@ -202,9 +204,12 @@ def run_fit(db_path, profile_id, run, sources=None, ask=ask_json):
         if engine["provider"] == "off":
             run.finish("AI is switched off, so nothing was checked", ok=False)
             return
-        if not (candidate["facts"].strip() or candidate["resume"].strip()):
-            run.finish("Fill in your facts bank first: the fit is judged against it", ok=False)
+        candidate = with_working_facts(db_path, profile_id, candidate)
+        if not candidate["facts"]:
+            run.finish("Fill in your facts bank or master resume first: the fit is judged against it", ok=False)
             return
+        if candidate["facts_source"] != "facts":
+            run.log("Your facts bank is empty, so your master resume stands in for it")
         jobs = unchecked_jobs(db_path, profile_id)
         if not jobs:
             run.finish("No new jobs to check")
@@ -307,9 +312,12 @@ def run_writer(db_path, profile_id, run, sources=None, ask=ask_json):
         if engine["provider"] == "off":
             run.finish("AI is switched off, so nothing was written", ok=False)
             return
-        if not candidate["facts"].strip():
-            run.finish("Fill in your facts bank first: the writer may only use it", ok=False)
+        candidate = with_working_facts(db_path, profile_id, candidate)
+        if not candidate["facts"]:
+            run.finish("Fill in your facts bank or master resume first: the writer may only use it", ok=False)
             return
+        if candidate["facts_source"] != "facts":
+            run.log("Your facts bank is empty, so your master resume stands in for it")
         jobs = jobs_to_write(db_path, profile_id)
         if not jobs:
             run.finish("No approved jobs waiting for documents")
